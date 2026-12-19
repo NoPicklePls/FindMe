@@ -1,0 +1,17 @@
+# 编译产物与本地工具
+/target/
+/out/
+/.idea/
+/.vscode/
+*.iml
+*.jar
+
+# 日志、数据库与个人配置
+/logs/
+/data/
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+.env
+.env.*
