@@ -1,0 +1,58 @@
+# FindMe
+
+FindMe 是一个 Windows 本地文档助手。计划先支持按文件名快速查找，再加入正文预览和智能整理。桌面窗口用 JavaFX 实现，和命令行共用 Java 业务代码。
+
+**当前做到 1.1　启动自检。** 程序把一条虚构样例保存在本机，关闭后再运行时核对这条记录。当前没有桌面窗口，不扫描文档，也不调用云端服务。
+
+## 第一次运行
+
+在项目根目录打开 PowerShell。需要 JDK 21 或更高版本，本机使用 JDK 25，编译目标为 Java 21。第一次构建需要联网下载 Maven 和依赖。脚本会使用本机缓存，无需另装 Maven 或 SQLite。
+
+```powershell
+.\mvnw.cmd clean verify
+java -jar .\target\findme.jar check
+java -jar .\target\findme.jar check
+```
+
+第一条命令编译代码、运行测试并打包，成功时会显示 `BUILD SUCCESS`。接下来的两条命令各启动一次程序。首次使用空的数据目录时，预期依次看到以下两行。
+
+```text
+{"status":"ok","sample":"CREATED"}
+{"status":"ok","sample":"VERIFIED"}
+```
+
+`CREATED` 表示刚写入样例并读回成功。`VERIFIED` 表示数据库里已经有同一条记录，内容与预期一致。以后在同一目录启动通常会直接看到 `VERIFIED`。重新打包不会清掉这条记录。
+
+## 找到运行记录
+
+数据库和日志的位置取决于**启动命令所在的目录**。从项目根目录运行时，样例保存在 `data/self-check.db`，日志写到 `logs/findme.log`。日志和数据库都不会提交到 Git。
+
+```powershell
+Get-Content -LiteralPath .\logs\findme.log -Encoding UTF8 -Tail 20
+```
+
+| 退出码 | 含义 | 排查办法 |
+|---|---|---|
+| 0 | 自检通过 | 查看样例是新建还是核对成功 |
+| 1 | 数据库自检失败 | 在日志中找最近的 `ERROR` 和异常原因，再找首个含 `org.findme` 的堆栈行，用文件名和行号定位 |
+| 2 | 命令格式不对 | 检查 JAR 路径后是否只跟了 `check` 一个参数 |
+
+在 Java 命令后立即输入 `$LASTEXITCODE` 可以看到退出码。打包后可以离线运行 JAR。仅运行测试可用 `.\mvnw.cmd test`。
+
+## 从哪里读代码
+
+用 IntelliJ IDEA 打开项目根目录，按 Maven 项目导入，先从下面两个文件读起。
+
+1. [FindMe.java](src/main/java/org/findme/cli/FindMe.java) 的 `main` 接收命令。参数正确时调用数据库自检方法，再把结果打印到终端。
+2. [DatabaseCheck.java](src/main/java/org/findme/storage/DatabaseCheck.java) 的 `check` 接收数据库路径。它准备一张表，尝试插入编号 1 的样例，再读回比较。若编号 1 已经存在，插入会跳过，这样才能发现旧值被改过。
+
+| 位置 | 作用 |
+|---|---|
+| [pom.xml](pom.xml) | 指定 Java 版本、第三方库和打包方式 |
+| `mvnw.cmd`、`mvnw`、`.mvn/wrapper/` | 启动固定版本的 Maven，Windows 上使用 `mvnw.cmd` |
+| [logback.xml](src/main/resources/logback.xml) | 设置日志文件、编码和行格式 |
+| [DatabaseCheckTest.java](src/test/java/org/findme/storage/DatabaseCheckTest.java) | 在独立临时目录中测试，避免改动实际运行数据 |
+| `target/` | 存放构建产物和测试报告，执行 `clean` 时重建 |
+| `docs/` | 保存[开发记录](docs/开发记录.md)和 [AI 使用记录](docs/AI使用记录.md) |
+
+完整范围和权限约束见[项目方案](FindMe项目方案.md)。课程提交源码时排除构建产物、所有 JAR、本地数据和日志。

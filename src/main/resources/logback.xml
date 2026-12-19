@@ -1,0 +1,14 @@
+<configuration>
+    <!-- 日志单独写入文件，终端只输出命令结果。 -->
+    <appender name="FILE" class="ch.qos.logback.core.FileAppender">
+        <file>logs/findme.log</file>
+        <append>true</append>
+        <encoder>
+            <charset>UTF-8</charset>
+            <pattern>%d{yyyy-MM-dd HH:mm:ss} %-5level %logger - %msg%n%ex</pattern>
+        </encoder>
+    </appender>
+    <root level="INFO">
+        <appender-ref ref="FILE"/>
+    </root>
+</configuration>
