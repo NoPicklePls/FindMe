@@ -2,9 +2,28 @@
 
 FindMe 是一个 Windows 本地文档助手。计划先支持按文件名快速查找，再加入正文预览和智能整理。桌面窗口用 JavaFX 实现，和命令行共用 Java 业务代码。
 
-**当前做到 1.1　启动自检。** 程序把一条虚构样例保存在本机，关闭后再运行时核对这条记录。当前没有桌面窗口，不扫描文档，也不调用云端服务。
+**当前做到 1.2　单文件基本信息读取。** 按 B 方案处理所有普通文件，不按扩展名过滤。单文件读取通过自动测试验收。命令行仍只提供 1.1 的数据库自检，尚未开放目录扫描、搜索或桌面窗口。
 
-## 第一次运行
+## 验证单文件读取
+
+在项目根目录的 PowerShell 中运行以下命令。测试会创建临时样例，无需指定个人文件。
+
+```powershell
+.\mvnw.cmd "-Dtest=FileMetadataReaderTest" test
+```
+
+[FileMetadataReader.read](src/main/java/org/findme/scanner/FileMetadataReader.java) 接收一条文件路径，返回 [FileMetadata](src/main/java/org/findme/model/FileMetadata.java)，包含绝对路径、原始文件名、扩展名、字节数、创建时间和最后修改时间。它只读取文件属性，不读正文、不算哈希、不写入数据库。
+
+| 样例文件名 | 返回的扩展名 |
+|---|---|
+| `Java 实验报告.DOCX` | `docx` |
+| `课堂录屏.MP4` | `mp4` |
+| `资料备份.TAR.GZ` | `gz` |
+| `README`、`.gitignore` | 空字符串 |
+
+目录和文件本身为符号链接的情况会被拒绝。系统没有创建符号链接的权限时，该项测试会显示为跳过。父目录链接与访问授权尚未检查，当前只用自建样例验证。
+
+## 运行数据库自检
 
 在项目根目录打开 PowerShell。需要 JDK 21 或更高版本，本机使用 JDK 25，编译目标为 Java 21。第一次构建需要联网下载 Maven 和依赖。脚本会使用本机缓存，无需另装 Maven 或 SQLite。
 
@@ -41,7 +60,7 @@ Get-Content -LiteralPath .\logs\findme.log -Encoding UTF8 -Tail 20
 
 ## 从哪里读代码
 
-用 IntelliJ IDEA 打开项目根目录，按 Maven 项目导入，先从下面两个文件读起。
+用 IntelliJ IDEA 打开项目根目录，按 Maven 项目导入。单文件读取的入口见上方的 `FileMetadataReader.read`。数据库自检涉及以下两个文件。
 
 1. [FindMe.java](src/main/java/org/findme/cli/FindMe.java) 的 `main` 接收命令。参数正确时调用数据库自检方法，再把结果打印到终端。
 2. [DatabaseCheck.java](src/main/java/org/findme/storage/DatabaseCheck.java) 的 `check` 接收数据库路径。它准备一张表，尝试插入编号 1 的样例，再读回比较。若编号 1 已经存在，插入会跳过，这样才能发现旧值被改过。
@@ -52,6 +71,7 @@ Get-Content -LiteralPath .\logs\findme.log -Encoding UTF8 -Tail 20
 | `mvnw.cmd`、`mvnw`、`.mvn/wrapper/` | 启动固定版本的 Maven，Windows 上使用 `mvnw.cmd` |
 | [logback.xml](src/main/resources/logback.xml) | 设置日志文件、编码和行格式 |
 | [DatabaseCheckTest.java](src/test/java/org/findme/storage/DatabaseCheckTest.java) | 在独立临时目录中测试，避免改动实际运行数据 |
+| [FileMetadataReaderTest.java](src/test/java/org/findme/scanner/FileMetadataReaderTest.java) | 验证单文件的属性、扩展名规则与异常处理 |
 | `target/` | 存放构建产物和测试报告，执行 `clean` 时重建 |
 | `docs/` | 保存[开发记录](docs/开发记录.md)和 [AI 使用记录](docs/AI使用记录.md) |
 
