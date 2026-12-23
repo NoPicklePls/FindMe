@@ -21,8 +21,15 @@ public final class FileMetadataReader {
      */
     public static FileMetadata read(Path file) throws IOException {
         Path path = file.toAbsolutePath().normalize();
-        BasicFileAttributes attributes = Files.readAttributes(
-                path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        return fromAttributes(path, readAttributes(path));
+    }
+
+    static BasicFileAttributes readAttributes(Path path) throws IOException {
+        return Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+    }
+
+    // 目录扫描在判断文件类型时已经取得属性，直接复用，避免再次访问文件系统。
+    static FileMetadata fromAttributes(Path path, BasicFileAttributes attributes) throws FileSystemException {
         if (!attributes.isRegularFile()) {
             throw new FileSystemException(path.toString(), null, "只支持普通文件");
         }

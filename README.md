@@ -2,7 +2,25 @@
 
 FindMe 是一个 Windows 本地文档助手。计划先支持按文件名快速查找，再加入正文预览和智能整理。桌面窗口用 JavaFX 实现，和命令行共用 Java 业务代码。
 
-**当前做到 1.2　单文件基本信息读取。** 按 B 方案处理所有普通文件，不按扩展名过滤。单文件读取通过自动测试验收。命令行仍只提供 1.1 的数据库自检，尚未开放目录扫描、搜索或桌面窗口。
+**当前做到 1.3　目录遍历与批量扫描。** 扫描器用自建测试目录验收，结果只保存在内存中。命令行仍只提供 1.1 的数据库自检。目录授权与排除规则将在 1.4 处理，尚未开放用户目录扫描入口。
+
+## 验证目录扫描
+
+在项目根目录的 PowerShell 中运行以下命令。JUnit 会新建和清理临时目录，不需要提供个人文件。
+
+```powershell
+.\mvnw.cmd "-Dtest=DirectoryScannerTest" test
+```
+
+[DirectoryScanner.scan](src/main/java/org/findme/scanner/DirectoryScanner.java) 逐层检查选定路径，进入所有层级的普通子目录。每次扫描返回一个独立的 [ScanResult](src/main/java/org/findme/model/ScanResult.java)，结果不保证排列顺序。
+
+| 结果 | 收录内容 |
+|---|---|
+| `files` | 所有成功读取属性的普通文件。同名文件按不同路径分别保留，无扩展名文件也保留 |
+| `skipped` | 主动跳过的符号链接、Windows 目录联接和其他特殊条目 |
+| `failures` | 扫描中已消失或无法访问的子项，每条包含路径和原因。其余条目继续处理 |
+
+根目录不存在、不是普通目录或无法列出时直接报错。空目录会成功返回三个空列表。测试中的“课程 资料”目录含两份不同位置的同名报告、一个视频和一个无扩展名文件，预期共返回 4 条记录，目录外的样例不会被收录。
 
 ## 验证单文件读取
 
@@ -21,7 +39,7 @@ FindMe 是一个 Windows 本地文档助手。计划先支持按文件名快速�
 | `资料备份.TAR.GZ` | `gz` |
 | `README`、`.gitignore` | 空字符串 |
 
-目录和文件本身为符号链接的情况会被拒绝。系统没有创建符号链接的权限时，该项测试会显示为跳过。父目录链接与访问授权尚未检查，当前只用自建样例验证。
+单文件读取器拒绝目录和末级符号链接，父级路径由调用方检查。系统没有创建符号链接的权限时，对应测试会显示为跳过。
 
 ## 运行数据库自检
 
@@ -72,6 +90,7 @@ Get-Content -LiteralPath .\logs\findme.log -Encoding UTF8 -Tail 20
 | [logback.xml](src/main/resources/logback.xml) | 设置日志文件、编码和行格式 |
 | [DatabaseCheckTest.java](src/test/java/org/findme/storage/DatabaseCheckTest.java) | 在独立临时目录中测试，避免改动实际运行数据 |
 | [FileMetadataReaderTest.java](src/test/java/org/findme/scanner/FileMetadataReaderTest.java) | 验证单文件的属性、扩展名规则与异常处理 |
+| [DirectoryScannerTest.java](src/test/java/org/findme/scanner/DirectoryScannerTest.java) | 验证多层遍历、同名文件、重复扫描、错误汇总和链接处理 |
 | `target/` | 存放构建产物和测试报告，执行 `clean` 时重建 |
 | `docs/` | 保存[开发记录](docs/开发记录.md)和 [AI 使用记录](docs/AI使用记录.md) |
 
