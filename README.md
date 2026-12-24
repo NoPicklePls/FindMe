@@ -4,6 +4,25 @@ FindMe 是一个 Windows 本地文档助手。计划先支持按文件名快速�
 
 **当前做到 1.6　多来源扫描和撤销授权。** 只使用自建测试目录，尚未开放用户目录扫描入口。
 
+## 一分钟演示第一阶段
+
+在项目根目录打开 PowerShell。本机使用 JDK 25，编译目标为 Java 21。首次构建需要联网下载 Maven 和依赖，无需另装 Maven 或 SQLite。已有 JAR 时可直接运行第二条命令。
+
+```powershell
+.\mvnw.cmd clean verify
+java -jar .\target\findme.jar scan-demo
+```
+
+预期输出为一行 JSON。
+
+```json
+{"status":"ok","saved":3,"skipped":1,"revokedSourceFiles":0,"otherSourceFiles":1}
+```
+
+[演示程序](src/main/java/org/findme/cli/ScanDemo.java) 临时创建“课程资料”和“下载”两个来源。前者包括两份不同目录中的同名报告和一份排除的私人笔记，后者只有一个 `README`。重新打开数据库后能找到 3 个文件，排除 1 个。撤销“课程资料”后，该来源的记录归零，“下载”仍有 1 条。
+
+命令不接受目录参数。每次使用全新的临时样例和数据库，最后清理本次样例，运行日志保留在 `logs/findme.log`。已有 Maven 缓存时可用 `.\mvnw.cmd -o clean verify` 离线验证。
+
 ## 授权规则
 
 [ScanSource](src/main/java/org/findme/access/ScanSource.java) 表示一次明确添加的文件来源。默认只读取基本信息。子目录可以单独设置权限，但手动排除的目录及其子项、单个排除文件均不可访问。所有规则使用相对来源的路径。
@@ -78,15 +97,14 @@ FindMe 是一个 Windows 本地文档助手。计划先支持按文件名快速�
 
 ## 运行数据库自检
 
-在项目根目录打开 PowerShell。需要 JDK 21 或更高版本，本机使用 JDK 25，编译目标为 Java 21。第一次构建需要联网下载 Maven 和依赖。脚本会使用本机缓存，无需另装 Maven 或 SQLite。
+以下命令使用独立的自检数据库，连续运行可核对程序重启前后的结果。
 
 ```powershell
-.\mvnw.cmd clean verify
 java -jar .\target\findme.jar check
 java -jar .\target\findme.jar check
 ```
 
-第一条命令编译代码、运行测试并打包，成功时会显示 `BUILD SUCCESS`。接下来的两条命令各启动一次程序。首次使用空的数据目录时，预期依次看到以下两行。
+首次使用空的数据目录时，预期依次看到以下两行。
 
 ```text
 {"status":"ok","sample":"CREATED"}
@@ -105,9 +123,9 @@ Get-Content -LiteralPath .\logs\findme.log -Encoding UTF8 -Tail 20
 
 | 退出码 | 含义 | 排查办法 |
 |---|---|---|
-| 0 | 自检通过 | 查看样例是新建还是核对成功 |
-| 1 | 数据库自检失败 | 在日志中找最近的 `ERROR` 和异常原因，再找首个含 `org.findme` 的堆栈行，用文件名和行号定位 |
-| 2 | 命令格式不对 | 检查 JAR 路径后是否只跟了 `check` 一个参数 |
+| 0 | 自检或扫描演示通过 | 对照上面的预期输出 |
+| 1 | 自检或扫描演示失败 | 在日志中找最近的 `ERROR` 和异常原因，再找首个含 `org.findme` 的堆栈行，用文件名和行号定位 |
+| 2 | 命令格式不对 | JAR 路径后只能跟一个参数，选 `check` 或 `scan-demo` |
 
 在 Java 命令后立即输入 `$LASTEXITCODE` 可以看到退出码。打包后可以离线运行 JAR。仅运行测试可用 `.\mvnw.cmd test`。
 
@@ -129,6 +147,7 @@ Get-Content -LiteralPath .\logs\findme.log -Encoding UTF8 -Tail 20
 | [AccessPolicyTest.java](src/test/java/org/findme/access/AccessPolicyTest.java) | 验证权限优先级、排除项和路径边界 |
 | [ScanRepositoryTest.java](src/test/java/org/findme/storage/ScanRepositoryTest.java) | 验证重开数据库、更新记录、来源隔离和事务回滚 |
 | [ScanServiceTest.java](src/test/java/org/findme/scanner/ScanServiceTest.java) | 验证并发扫描、停用、撤销、重新授权和迟到写入 |
+| [ScanDemoTest.java](src/test/java/org/findme/cli/ScanDemoTest.java) | 验证连续演示两次时结果互不影响 |
 | `target/` | 存放构建产物和测试报告，执行 `clean` 时重建 |
 | `docs/` | 保存[开发记录](docs/开发记录.md)和 [AI 使用记录](docs/AI使用记录.md) |
 

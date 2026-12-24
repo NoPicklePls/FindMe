@@ -1,5 +1,6 @@
 # 编译产物与本地工具
 /target/
+/deliverables/FindMe-stage1-*.zip
 /out/
 /.idea/
 /.vscode/
