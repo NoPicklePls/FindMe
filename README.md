@@ -2,7 +2,7 @@
 
 FindMe 是一个 Windows 本地文档助手。计划先支持按文件名快速查找，再加入正文预览和智能整理。桌面窗口用 JavaFX 实现，和命令行共用 Java 业务代码。
 
-**当前做到 1.5　保存文件信息与更新。** 只使用自建测试目录，尚未开放用户目录扫描入口。
+**当前做到 1.6　多来源扫描和撤销授权。** 只使用自建测试目录，尚未开放用户目录扫描入口。
 
 ## 授权规则
 
@@ -28,6 +28,16 @@ FindMe 是一个 Windows 本地文档助手。计划先支持按文件名快速�
 | `indexed_files` | `source_id` 与相对路径 `path` 共同标识一个文件。另存字节数 `size_bytes` 和创建、修改时间 `created_at`、`modified_at` |
 
 每次替换同一来源的全部文件记录，其他来源保持不变。写入失败会回滚。两张子表都通过外键关联来源，移除来源时一并删除关联记录。不会删除磁盘上的原件。
+
+## 后台扫描与撤销
+
+[ScanService](src/main/java/org/findme/scanner/ScanService.java) 用两个工作线程处理不同来源。同一来源在任务结束前重复刷新，会得到同一个任务。一个来源内部逐层遍历，写入 SQLite 前核对当前任务和授权编号。
+
+- 根目录无法访问时，刷新任务报告失败，保留上次成功的记录。个别子项失败时，保存本轮成功项，并返回失败清单。
+- 修改权限或停用来源时，旧编号失效。重新授权后必须重新扫描。
+- 撤销会取消任务并删除来源、规则及关联文件记录。通过服务查询旧编号返回空列表。已取消的任务即使延迟结束，也不能覆盖新任务的结果。
+
+整个扫描过程只读文件属性。扫描器会复核父级路径，但路径检查和实际操作分开执行，仍存在并发替换目录的时间窗口。
 
 ## 验证目录扫描
 
@@ -118,6 +128,7 @@ Get-Content -LiteralPath .\logs\findme.log -Encoding UTF8 -Tail 20
 | [DirectoryScannerTest.java](src/test/java/org/findme/scanner/DirectoryScannerTest.java) | 验证多层遍历、同名文件、重复扫描、错误汇总和链接处理 |
 | [AccessPolicyTest.java](src/test/java/org/findme/access/AccessPolicyTest.java) | 验证权限优先级、排除项和路径边界 |
 | [ScanRepositoryTest.java](src/test/java/org/findme/storage/ScanRepositoryTest.java) | 验证重开数据库、更新记录、来源隔离和事务回滚 |
+| [ScanServiceTest.java](src/test/java/org/findme/scanner/ScanServiceTest.java) | 验证并发扫描、停用、撤销、重新授权和迟到写入 |
 | `target/` | 存放构建产物和测试报告，执行 `clean` 时重建 |
 | `docs/` | 保存[开发记录](docs/开发记录.md)和 [AI 使用记录](docs/AI使用记录.md) |
 

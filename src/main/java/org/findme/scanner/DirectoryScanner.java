@@ -18,6 +18,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
+import java.util.concurrent.CancellationException;
 
 /** 单线程遍历指定目录的所有层级，只收集文件属性。 */
 public final class DirectoryScanner {
@@ -29,6 +30,7 @@ public final class DirectoryScanner {
      * 仅接受明确配置的来源，不向外提供绕过规则的路径入口。
      */
     public static ScanResult scan(ScanSource source) throws IOException {
+        checkCancelled();
         Path start = source.root();
         if (AccessPolicy.forDirectory(source, start) == AccessLevel.NONE) {
             throw new AccessDeniedException(start.toString());
@@ -46,6 +48,7 @@ public final class DirectoryScanner {
         List<ScanResult.Failure> failures = new ArrayList<>();
 
         while (!pending.isEmpty()) {
+            checkCancelled();
             Path path = pending.pop();
             // 手动排除和越界先于属性读取。目录名过滤在确认条目类型后才执行。
             if (AccessPolicy.forFile(source, path) == AccessLevel.NONE) {
@@ -74,10 +77,17 @@ public final class DirectoryScanner {
         try (DirectoryStream<Path> children = Files.newDirectoryStream(directory)) {
             FileMetadataReader.checkDirectoryChain(directory);
             for (Path child : children) {
+                checkCancelled();
                 pending.push(child);
             }
         } catch (DirectoryIteratorException e) {
             throw e.getCause();
+        }
+    }
+
+    private static void checkCancelled() {
+        if (Thread.currentThread().isInterrupted()) {
+            throw new CancellationException("扫描已取消");
         }
     }
 

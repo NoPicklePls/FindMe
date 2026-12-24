@@ -163,6 +163,11 @@ public final class ScanRepository {
         }
     }
 
+    /** 外键级联只清除该来源的规则及文件属性，磁盘原件不参与此操作。 */
+    public boolean revoke(long id) throws SQLException {
+        return transaction(connection -> deleteSource(connection, id));
+    }
+
     /** 本次扫描成功后整批替换。新结果为空时同步清空该来源的旧记录。 */
     public boolean replaceFiles(long id, List<FileMetadata> files) throws SQLException {
         return transaction(connection -> {
