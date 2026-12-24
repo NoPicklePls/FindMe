@@ -2,7 +2,7 @@
 
 FindMe 是一个 Windows 本地文档助手。计划先支持按文件名快速查找，再加入正文预览和智能整理。桌面窗口用 JavaFX 实现，和命令行共用 Java 业务代码。
 
-**当前做到 1.4　目录授权与排除。** 只使用自建测试目录，尚未开放用户目录扫描入口。
+**当前做到 1.5　保存文件信息与更新。** 只使用自建测试目录，尚未开放用户目录扫描入口。
 
 ## 授权规则
 
@@ -16,6 +16,18 @@ FindMe 是一个 Windows 本地文档助手。计划先支持按文件名快速�
 | `skipDefaultDirectories` | 默认跳过来源内的 `.git`、`.idea`、`node_modules`、`target` 目录，可按来源关闭。同名普通文件保留 |
 
 [AccessPolicy](src/main/java/org/findme/access/AccessPolicy.java) 选择最近的目录权限，同时检查上级排除项。单文件读取和目录扫描都需要传入来源，扫描器会在处理等候中的路径时复查父目录。
+
+## 来源与文件信息存储
+
+[ScanRepository](src/main/java/org/findme/storage/ScanRepository.java) 使用独立的 SQLite 数据库。来源根目录不能互相包含，避免重复扫描和绕过排除项。注册同一配置沿用原编号，修改配置会分配新编号、清除旧记录，需要重新扫描。
+
+| 表 | 用途 |
+|---|---|
+| `sources` | `id` 唯一标识一次授权配置，`root` 为根目录，`level` 为权限，`skip_defaults` 为默认目录过滤开关 |
+| `source_rules` | `source_id` 关联来源，`path` 存放相对路径，`level` 为子目录权限或表示排除的 `NONE` |
+| `indexed_files` | `source_id` 与相对路径 `path` 共同标识一个文件。另存字节数 `size_bytes` 和创建、修改时间 `created_at`、`modified_at` |
+
+每次替换同一来源的全部文件记录，其他来源保持不变。写入失败会回滚。两张子表都通过外键关联来源，移除来源时一并删除关联记录。不会删除磁盘上的原件。
 
 ## 验证目录扫描
 
@@ -104,6 +116,8 @@ Get-Content -LiteralPath .\logs\findme.log -Encoding UTF8 -Tail 20
 | [DatabaseCheckTest.java](src/test/java/org/findme/storage/DatabaseCheckTest.java) | 在独立临时目录中测试，避免改动实际运行数据 |
 | [FileMetadataReaderTest.java](src/test/java/org/findme/scanner/FileMetadataReaderTest.java) | 验证单文件的属性、扩展名规则与异常处理 |
 | [DirectoryScannerTest.java](src/test/java/org/findme/scanner/DirectoryScannerTest.java) | 验证多层遍历、同名文件、重复扫描、错误汇总和链接处理 |
+| [AccessPolicyTest.java](src/test/java/org/findme/access/AccessPolicyTest.java) | 验证权限优先级、排除项和路径边界 |
+| [ScanRepositoryTest.java](src/test/java/org/findme/storage/ScanRepositoryTest.java) | 验证重开数据库、更新记录、来源隔离和事务回滚 |
 | `target/` | 存放构建产物和测试报告，执行 `clean` 时重建 |
 | `docs/` | 保存[开发记录](docs/开发记录.md)和 [AI 使用记录](docs/AI使用记录.md) |
 

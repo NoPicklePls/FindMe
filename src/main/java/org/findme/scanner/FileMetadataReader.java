@@ -13,7 +13,6 @@ import java.nio.file.LinkOption;
 import java.nio.file.NotDirectoryException;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
-import java.util.Locale;
 
 /** 只读取单个文件的属性，不打开正文，也不按扩展名筛选。 */
 public final class FileMetadataReader {
@@ -59,17 +58,7 @@ public final class FileMetadataReader {
             throw new FileSystemException(path.toString(), null, "只支持普通文件");
         }
 
-        String fileName = path.getFileName().toString();
-        return new FileMetadata(path, fileName, extensionOf(fileName), attributes.size(),
+        return FileMetadata.of(path, attributes.size(),
                 attributes.creationTime().toInstant(), attributes.lastModifiedTime().toInstant());
-    }
-
-    private static String extensionOf(String fileName) {
-        int dot = fileName.lastIndexOf('.');
-        // 开头的点（如 .gitignore）和末尾的点都不引出扩展名。
-        if (dot <= 0 || dot == fileName.length() - 1) {
-            return "";
-        }
-        return fileName.substring(dot + 1).toLowerCase(Locale.ROOT);
     }
 }
