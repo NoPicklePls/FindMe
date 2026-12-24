@@ -112,7 +112,7 @@ final class ParagraphIndex {
     }
 
     static List<ParagraphHit> find(Snapshot snapshot, ScanSource source, Map<String, FileMetadata> candidates,
-                                   Query query) throws IOException {
+                                   Query query, String keywords) throws IOException {
         if (candidates.isEmpty() || Files.notExists(snapshot.directory())) {
             return List.of();
         }
@@ -152,7 +152,7 @@ final class ParagraphIndex {
                             }
                         }
                         int number = doc.getField("number").numericValue().intValue();
-                        hits.add(new ParagraphHit(file, number, doc.get("body")));
+                        hits.add(new ParagraphHit(file, number, doc.get("body"), keywords));
                     }
                     after = page[page.length - 1];
                 }

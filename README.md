@@ -1,8 +1,35 @@
 # FindMe
 
-FindMe 是一个 Windows 本地文档助手。计划先支持按文件名快速查找，再加入正文预览和智能整理。桌面窗口用 JavaFX 实现，和命令行共用 Java 业务代码。
+FindMe 是一个 Windows 本地文档助手。现已支持文件名检索、属性筛选和离线正文检索。计划中的 JavaFX 桌面窗口将与命令行共用 Java 业务代码。
 
-**当前做到 2.4　离线正文索引和检索。** 只使用自建测试目录，尚未开放用户目录扫描入口。
+**当前做到 2.5　命中段落和关键词高亮。** 只使用自建测试目录，尚未开放用户目录扫描入口。
+
+## 演示同名报告的正文检索
+
+在项目根目录打开 PowerShell。已有 `target/findme.jar` 时可以直接执行第二行。首次构建需要下载 Maven 和依赖，本机已有全部依赖时可使用 `.\mvnw.cmd -o clean verify`。
+
+```powershell
+.\mvnw.cmd clean verify
+java -jar .\target\findme.jar search-demo
+java -jar .\target\findme.jar search-demo "线程池 复用"
+```
+
+[检索演示](src/main/java/org/findme/cli/SearchDemo.java) 每次创建三份同名的 `实验报告.txt`。三份都允许查文件名，只有初稿和定稿允许读正文。程序完成扫描、建索引，再重新打开数据库执行查询，退出时清理本次临时样例、数据库和索引。可传一个关键词字符串，多个词用空格分开并整体加引号。该参数仅作为查询文字使用。
+
+| 输入 | 预期命中 |
+|---|---|
+| 不传参数，默认“线程池” | 定稿第 2 段和初稿第 1 段，定稿排在前面 |
+| `"线程池 复用"` | 只有定稿第 2 段 |
+| `"JAVA"` | 定稿第 1 段，保留原文中的大小写 |
+| `"仅授权"` | 空数组。这个词只在未授权读取正文的文件里 |
+
+最后一条命令的预期输出为一行 JSON。
+
+```json
+{"status":"ok","byName":3,"indexed":2,"hits":[{"path":"定稿/实验报告.txt","number":2,"html":"<mark>线程池复用</mark>了工作线程，减少了创建开销。"}]}
+```
+
+`byName` 是按文件名和属性找到的文件数，`indexed` 是成功收录正文的文件数，`hits` 是正文命中列表。终端直接显示高亮标记。[ParagraphHit](src/main/java/org/findme/search/ParagraphHit.java) 同时提供原文和预览片段。`highlightedHtml()` 先定位所有命中，合并交叠或相邻区间，转义原文中的特殊字符，只添加 `<mark>` 标签。
 
 ## 离线检索
 
@@ -145,9 +172,9 @@ Get-Content -LiteralPath .\logs\findme.log -Encoding UTF8 -Tail 20
 
 | 退出码 | 含义 | 排查办法 |
 |---|---|---|
-| 0 | 自检或扫描演示通过 | 对照上面的预期输出 |
-| 1 | 自检或扫描演示失败 | 在日志中找最近的 `ERROR` 和异常原因，再找首个含 `org.findme` 的堆栈行，用文件名和行号定位 |
-| 2 | 命令格式不对 | JAR 路径后只能跟一个参数，选 `check` 或 `scan-demo` |
+| 0 | 自检或演示通过 | 对照上面的预期输出 |
+| 1 | 自检或演示失败 | 在日志中找最近的 `ERROR` 和异常原因，再找首个含 `org.findme` 的堆栈行，用文件名和行号定位 |
+| 2 | 命令或参数不对 | `check`、`scan-demo` 不带参数。`search-demo` 可带一个不超过 256 个字符的查询字符串 |
 
 在 Java 命令后立即输入 `$LASTEXITCODE` 可以看到退出码。打包后可以离线运行 JAR。仅运行测试可用 `.\mvnw.cmd test`。
 
@@ -155,7 +182,7 @@ Get-Content -LiteralPath .\logs\findme.log -Encoding UTF8 -Tail 20
 
 用 IntelliJ IDEA 打开项目根目录，按 Maven 项目导入。单文件读取的入口见上方的 `FileMetadataReader.read`。数据库自检涉及以下两个文件。
 
-1. [FindMe.java](src/main/java/org/findme/cli/FindMe.java) 的 `main` 接收命令。参数正确时调用数据库自检方法，再把结果打印到终端。
+1. [FindMe.java](src/main/java/org/findme/cli/FindMe.java) 的 `main` 接收命令，按参数执行自检、扫描演示或检索演示。
 2. [DatabaseCheck.java](src/main/java/org/findme/storage/DatabaseCheck.java) 的 `check` 接收数据库路径。它准备一张表，尝试插入编号 1 的样例，再读回比较。若编号 1 已经存在，插入会跳过，这样才能发现旧值被改过。
 
 | 位置 | 作用 |
@@ -170,6 +197,11 @@ Get-Content -LiteralPath .\logs\findme.log -Encoding UTF8 -Tail 20
 | [ScanRepositoryTest.java](src/test/java/org/findme/storage/ScanRepositoryTest.java) | 验证重开数据库、更新记录、来源隔离和事务回滚 |
 | [ScanServiceTest.java](src/test/java/org/findme/scanner/ScanServiceTest.java) | 验证并发扫描、停用、撤销、重新授权和迟到写入 |
 | [ScanDemoTest.java](src/test/java/org/findme/cli/ScanDemoTest.java) | 验证连续演示两次时结果互不影响 |
+| [SearchServiceTest.java](src/test/java/org/findme/search/SearchServiceTest.java) | 验证文件名多词检索和组合筛选 |
+| [ContentSearchTest.java](src/test/java/org/findme/search/ContentSearchTest.java) | 验证同段检索、分页、权限变化和索引失效 |
+| [DocumentSearchTest.java](src/test/java/org/findme/search/DocumentSearchTest.java) | 验证 PDF、DOCX、损坏文件与重开数据库后的高亮 |
+| [KeywordHighlighterTest.java](src/test/java/org/findme/search/KeywordHighlighterTest.java) | 验证跨词交叠、重复出现、表情符号和 HTML 转义 |
+| [SearchDemoTest.java](src/test/java/org/findme/cli/SearchDemoTest.java) | 验证授权范围和同名报告的命中段落 |
 | `target/` | 存放构建产物和测试报告，执行 `clean` 时重建 |
 | `docs/` | 保存[开发记录](docs/开发记录.md)和 [AI 使用记录](docs/AI使用记录.md) |
 

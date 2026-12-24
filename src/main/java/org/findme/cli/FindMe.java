@@ -5,22 +5,43 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.sql.SQLException;
 import java.util.concurrent.ExecutionException;
 
 public final class FindMe {
     private static final Logger LOG = LoggerFactory.getLogger(FindMe.class);
+    private static final java.util.logging.Logger VECTOR_LOG =
+            java.util.logging.Logger.getLogger("org.apache.lucene.internal.vectorization.VectorizationProvider");
     private static final Path CHECK_DB = Path.of("data", "self-check.db");
 
     public static void main(String[] args) {
-        if (args.length != 1 || !("check".equals(args[0]) || "scan-demo".equals(args[0]))) {
-            LOG.warn("命令格式错误，期望 check 或 scan-demo");
-            System.out.println("{\"error\":\"usage: java -jar target/findme.jar check|scan-demo\"}");
+        boolean searchDemo = args.length > 0 && args.length <= 2 && "search-demo".equals(args[0]);
+        if (!searchDemo && (args.length != 1 || !("check".equals(args[0]) || "scan-demo".equals(args[0])))) {
+            LOG.warn("命令格式错误，期望 check、scan-demo 或 search-demo");
+            System.out.println("{\"error\":\"usage: java -jar target/findme.jar check|scan-demo|search-demo [keywords]\"}");
             System.exit(2);
         }
 
         try {
+            if (searchDemo) {
+                String query = args.length == 2 ? args[1] : "线程池";
+                if (query.codePointCount(0, query.length()) > 256) {
+                    System.out.println("{\"error\":\"query_too_long\",\"max\":256}");
+                    System.exit(2);
+                }
+                // 本演示使用普通 CPU 搜索，省略 Lucene 对可选向量模块的性能提示。
+                VECTOR_LOG.setLevel(java.util.logging.Level.SEVERE);
+                String summary = SearchDemo.run(query);
+                LOG.info("临时文档离线检索演示完成");
+                if (System.console() == null) {
+                    System.out.writeBytes((summary + "\n").getBytes(StandardCharsets.UTF_8));
+                } else {
+                    System.out.println(summary);
+                }
+                return;
+            }
             if ("scan-demo".equals(args[0])) {
                 String summary = ScanDemo.run();
                 LOG.info("临时目录扫描与撤销验证通过 {}", summary);
@@ -35,7 +56,7 @@ public final class FindMe {
                 Thread.currentThread().interrupt();
             }
             LOG.error("运行 {} 失败", args[0], e);
-            String error = "check".equals(args[0]) ? "check_failed" : "scan_demo_failed";
+            String error = args[0].replace('-', '_') + "_failed";
             System.out.println("{\"error\":\"" + error + "\",\"log\":\"logs/findme.log\"}");
             System.exit(1);
         }

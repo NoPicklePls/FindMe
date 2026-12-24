@@ -103,7 +103,7 @@ public final class SearchService {
                 }
             }
             try {
-                hits.put(id, ParagraphIndex.find(version, source, candidates, body));
+                hits.put(id, ParagraphIndex.find(version, source, candidates, body, query));
             } catch (IOException e) {
                 // 撤销或重新扫描可能在查询中途清理旧目录。
                 if (version.isCurrent()) {

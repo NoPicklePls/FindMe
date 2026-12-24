@@ -48,12 +48,14 @@ class DocumentSearchTest {
         assertEquals(word, wordHits.getFirst().file().path());
         assertEquals(2, wordHits.getFirst().number());
         assertEquals("线程池复用了工作线程。", wordHits.getFirst().text());
+        assertEquals("<mark>线程池</mark>复用了工作线程。", wordHits.getFirst().highlightedHtml());
 
         var pdfHits = reopened.byContent("latency");
         assertEquals(1, pdfHits.size());
         assertEquals(pdf, pdfHits.getFirst().file().path());
         assertEquals(1, pdfHits.getFirst().number());
         assertEquals("Average latency decreased.", pdfHits.getFirst().text());
+        assertEquals("Average <mark>latency</mark> decreased.", pdfHits.getFirst().highlightedHtml());
     }
 
     private static void writeDocx(Path path) throws IOException {
