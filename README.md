@@ -2,13 +2,19 @@
 
 FindMe 是一个 Windows 本地文档助手。计划先支持按文件名快速查找，再加入正文预览和智能整理。桌面窗口用 JavaFX 实现，和命令行共用 Java 业务代码。
 
-**当前做到 2.2　组合筛选。** 只使用自建测试目录，尚未开放用户目录扫描入口。
+**当前做到 2.3　授权文档正文提取。** 只使用自建测试目录，尚未开放用户目录扫描入口。
 
 ## 离线检索
 
 [SearchService.byName](src/main/java/org/findme/search/SearchService.java) 查询最近保存的文件名（含扩展名），忽略大小写。空格分开的词都要命中，标点按原样匹配。输入“实验 报告”能找到 `Java实验报告.docx`，不会命中 `实验/报告.pdf`。空查询列出全部文件。结果按修改时间从新到旧排列，时间相同时按完整路径排序。
 
 可给 `byName` 传入 [SearchFilter](src/main/java/org/findme/search/SearchFilter.java)。扩展名允许多选，`PDF` 和 `.pdf` 等效，空集合不限类型，`Set.of("")` 表示无扩展名。文件大小以字节为单位，含两端。修改时间包含起点，不含终点，两端都可传 `null` 表示不限。所有筛选条件同时生效。
+
+## 正文提取
+
+[ContentReader](src/main/java/org/findme/search/ContentReader.java) 只对有 `CONTENT` 权限的 TXT、PDF 和 DOCX 打开输入流，读取前后复查属性。[DocumentExtractor](src/main/java/org/findme/search/DocumentExtractor.java) 优先按 UTF-8 读取 TXT，支持 UTF-8 BOM，无 BOM 且解码失败时尝试 GB18030。PDF 与 DOCX 用 [Apache Tika](https://tika.apache.org/) 解析，不做 OCR 或递归附件解析。纯图像 PDF 可能没有可检索的文字。
+
+本轮限制单文件 16 MiB、正文 100 万个 Java 字符。按提取结果的非空行分段，去除两端空白。PDF 换行由版面决定，段号不等于页码。用 `.\mvnw.cmd "-Dtest=DocumentExtractorTest,ContentReaderTest" test` 验证。
 
 ## 一分钟演示第一阶段
 
@@ -37,7 +43,7 @@ java -jar .\target\findme.jar scan-demo
 |---|---|
 | `NONE` | 停用整个来源 |
 | `METADATA` | 仅读取基本信息 |
-| `CONTENT` | 允许后续本地正文处理，当前阶段仍只读属性 |
+| `CONTENT` | 允许本地正文处理。目录扫描本身仍只读属性 |
 | `skipDefaultDirectories` | 默认跳过来源内的 `.git`、`.idea`、`node_modules`、`target` 目录，可按来源关闭。同名普通文件保留 |
 
 [AccessPolicy](src/main/java/org/findme/access/AccessPolicy.java) 选择最近的目录权限，同时检查上级排除项。单文件读取和目录扫描都需要传入来源，扫描器会在处理等候中的路径时复查父目录。
