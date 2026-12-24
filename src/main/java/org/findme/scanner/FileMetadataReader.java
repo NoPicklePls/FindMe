@@ -1,11 +1,16 @@
 package org.findme.scanner;
 
+import org.findme.access.AccessLevel;
+import org.findme.access.AccessPolicy;
+import org.findme.access.ScanSource;
 import org.findme.model.FileMetadata;
 
 import java.io.IOException;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NotDirectoryException;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Locale;
@@ -16,12 +21,32 @@ public final class FileMetadataReader {
     }
 
     /**
-     * 不跟随文件本身的符号链接。父目录和授权范围由调用方检查。
+     * 先检查授权范围和父目录，再读取文件本身的属性。
      * @throws IOException 文件不存在、无法读取属性或目标不是普通文件时抛出
      */
-    public static FileMetadata read(Path file) throws IOException {
+    public static FileMetadata read(ScanSource source, Path file) throws IOException {
         Path path = file.toAbsolutePath().normalize();
+        if (AccessPolicy.forFile(source, path) == AccessLevel.NONE) {
+            throw new AccessDeniedException(path.toString());
+        }
+        checkDirectoryChain(path.getParent());
         return fromAttributes(path, readAttributes(path));
+    }
+
+    // NOFOLLOW_LINKS 只保护最后一个路径段，因此每次处理待扫描项时要复核其父目录。
+    static void checkDirectoryChain(Path directory) throws IOException {
+        Path current = directory.getRoot();
+        for (Path name : directory) {
+            current = current.resolve(name);
+            if (!isPlainDirectory(readAttributes(current))) {
+                throw new NotDirectoryException(current.toString());
+            }
+        }
+    }
+
+    static boolean isPlainDirectory(BasicFileAttributes attributes) {
+        // Windows 目录联接可能同时被标为目录和特殊文件。
+        return attributes.isDirectory() && !attributes.isSymbolicLink() && !attributes.isOther();
     }
 
     static BasicFileAttributes readAttributes(Path path) throws IOException {

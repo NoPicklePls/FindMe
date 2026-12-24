@@ -2,7 +2,20 @@
 
 FindMe 是一个 Windows 本地文档助手。计划先支持按文件名快速查找，再加入正文预览和智能整理。桌面窗口用 JavaFX 实现，和命令行共用 Java 业务代码。
 
-**当前做到 1.3　目录遍历与批量扫描。** 扫描器用自建测试目录验收，结果只保存在内存中。命令行仍只提供 1.1 的数据库自检。目录授权与排除规则将在 1.4 处理，尚未开放用户目录扫描入口。
+**当前做到 1.4　目录授权与排除。** 只使用自建测试目录，尚未开放用户目录扫描入口。
+
+## 授权规则
+
+[ScanSource](src/main/java/org/findme/access/ScanSource.java) 表示一次明确添加的文件来源。默认只读取基本信息。子目录可以单独设置权限，但手动排除的目录及其子项、单个排除文件均不可访问。所有规则使用相对来源的路径。
+
+| 设置 | 结果 |
+|---|---|
+| `NONE` | 停用整个来源 |
+| `METADATA` | 仅读取基本信息 |
+| `CONTENT` | 允许后续本地正文处理，当前阶段仍只读属性 |
+| `skipDefaultDirectories` | 默认跳过来源内的 `.git`、`.idea`、`node_modules`、`target` 目录，可按来源关闭。同名普通文件保留 |
+
+[AccessPolicy](src/main/java/org/findme/access/AccessPolicy.java) 选择最近的目录权限，同时检查上级排除项。单文件读取和目录扫描都需要传入来源，扫描器会在处理等候中的路径时复查父目录。
 
 ## 验证目录扫描
 
@@ -12,12 +25,12 @@ FindMe 是一个 Windows 本地文档助手。计划先支持按文件名快速�
 .\mvnw.cmd "-Dtest=DirectoryScannerTest" test
 ```
 
-[DirectoryScanner.scan](src/main/java/org/findme/scanner/DirectoryScanner.java) 逐层检查选定路径，进入所有层级的普通子目录。每次扫描返回一个独立的 [ScanResult](src/main/java/org/findme/model/ScanResult.java)，结果不保证排列顺序。
+[DirectoryScanner.scan](src/main/java/org/findme/scanner/DirectoryScanner.java) 逐层检查来源路径，进入所有获准访问的普通子目录。每次扫描返回一个独立的 [ScanResult](src/main/java/org/findme/model/ScanResult.java)，结果不保证排列顺序。
 
 | 结果 | 收录内容 |
 |---|---|
 | `files` | 所有成功读取属性的普通文件。同名文件按不同路径分别保留，无扩展名文件也保留 |
-| `skipped` | 主动跳过的符号链接、Windows 目录联接和其他特殊条目 |
+| `skipped` | 排除项、符号链接、Windows 目录联接和其他特殊条目 |
 | `failures` | 扫描中已消失或无法访问的子项，每条包含路径和原因。其余条目继续处理 |
 
 根目录不存在、不是普通目录或无法列出时直接报错。空目录会成功返回三个空列表。测试中的“课程 资料”目录含两份不同位置的同名报告、一个视频和一个无扩展名文件，预期共返回 4 条记录，目录外的样例不会被收录。
@@ -30,7 +43,7 @@ FindMe 是一个 Windows 本地文档助手。计划先支持按文件名快速�
 .\mvnw.cmd "-Dtest=FileMetadataReaderTest" test
 ```
 
-[FileMetadataReader.read](src/main/java/org/findme/scanner/FileMetadataReader.java) 接收一条文件路径，返回 [FileMetadata](src/main/java/org/findme/model/FileMetadata.java)，包含绝对路径、原始文件名、扩展名、字节数、创建时间和最后修改时间。它只读取文件属性，不读正文、不算哈希、不写入数据库。
+[FileMetadataReader.read](src/main/java/org/findme/scanner/FileMetadataReader.java) 接收来源和文件路径，返回 [FileMetadata](src/main/java/org/findme/model/FileMetadata.java)，包含绝对路径、原始文件名、扩展名、字节数、创建时间和最后修改时间。它只读取文件属性，不读正文、不算哈希、不写入数据库。
 
 | 样例文件名 | 返回的扩展名 |
 |---|---|
@@ -39,7 +52,7 @@ FindMe 是一个 Windows 本地文档助手。计划先支持按文件名快速�
 | `资料备份.TAR.GZ` | `gz` |
 | `README`、`.gitignore` | 空字符串 |
 
-单文件读取器拒绝目录和末级符号链接，父级路径由调用方检查。系统没有创建符号链接的权限时，对应测试会显示为跳过。
+单文件读取器拒绝目录和链接，并复核父级路径。系统没有创建符号链接的权限时，对应测试会显示为跳过。
 
 ## 运行数据库自检
 

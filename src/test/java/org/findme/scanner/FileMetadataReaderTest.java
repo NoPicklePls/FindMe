@@ -1,5 +1,6 @@
 package org.findme.scanner;
 
+import org.findme.access.ScanSource;
 import org.findme.model.FileMetadata;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -30,7 +31,7 @@ class FileMetadataReaderTest {
         Files.setLastModifiedTime(file, FileTime.from(Instant.parse("2025-01-02T03:04:05Z")));
         BasicFileAttributes before = Files.readAttributes(file, BasicFileAttributes.class);
 
-        FileMetadata metadata = FileMetadataReader.read(file);
+        FileMetadata metadata = FileMetadataReader.read(new ScanSource(tempDir), file);
 
         assertEquals(file.toAbsolutePath(), metadata.path());
         assertEquals("Java 实验报告.DOCX", metadata.fileName());
@@ -56,7 +57,7 @@ class FileMetadataReaderTest {
         Path folder = Files.createDirectory(tempDir.resolve("目录.v1"));
         Path file = Files.createFile(folder.resolve(name));
 
-        FileMetadata metadata = FileMetadataReader.read(file);
+        FileMetadata metadata = FileMetadataReader.read(new ScanSource(tempDir), file);
 
         assertEquals(name, metadata.fileName());
         assertEquals(expected, metadata.extension());
@@ -66,13 +67,13 @@ class FileMetadataReaderTest {
     @Test
     void missingFileKeepsTheOriginalException() {
         Path missing = tempDir.resolve("不存在.txt");
-        assertThrows(NoSuchFileException.class, () -> FileMetadataReader.read(missing));
+        assertThrows(NoSuchFileException.class, () -> FileMetadataReader.read(new ScanSource(tempDir), missing));
     }
 
     @Test
     void rejectsDirectoriesEvenWhenTheirNamesHaveExtensions() throws IOException {
         Path folder = Files.createDirectory(tempDir.resolve("目录.pdf"));
-        assertThrows(FileSystemException.class, () -> FileMetadataReader.read(folder));
+        assertThrows(FileSystemException.class, () -> FileMetadataReader.read(new ScanSource(tempDir), folder));
     }
 
     @Test
@@ -85,6 +86,6 @@ class FileMetadataReaderTest {
             abort("当前环境无法创建符号链接，跳过此用例。" + e.getMessage());
         }
 
-        assertThrows(FileSystemException.class, () -> FileMetadataReader.read(link));
+        assertThrows(FileSystemException.class, () -> FileMetadataReader.read(new ScanSource(tempDir), link));
     }
 }
