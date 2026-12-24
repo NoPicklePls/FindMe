@@ -20,11 +20,15 @@ public final class SearchService {
     }
 
     public List<FileMetadata> byName(String query) throws SQLException {
+        return byName(query, SearchFilter.ALL);
+    }
+
+    public List<FileMetadata> byName(String query, SearchFilter filter) throws SQLException {
         var terms = Keywords.split(query).stream().map(Keywords::literal).toList();
         List<FileMetadata> matches = new ArrayList<>();
         for (long id : repository.sources().keySet()) {
             for (FileMetadata file : repository.files(id)) {
-                if (terms.stream().allMatch(term -> term.matcher(file.fileName()).find())) {
+                if (filter.matches(file) && terms.stream().allMatch(term -> term.matcher(file.fileName()).find())) {
                     matches.add(file);
                 }
             }
