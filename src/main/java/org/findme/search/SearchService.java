@@ -3,10 +3,14 @@ package org.findme.search;
 import org.findme.model.FileMetadata;
 import org.findme.storage.ScanRepository;
 
+import java.io.IOException;
 import java.sql.SQLException;
-import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CancellationException;
+import java.util.function.Predicate;
 
 /** 从已授权来源的最近一次文件记录中检索，不重新遍历目录。 */
 public final class SearchService {
@@ -24,15 +28,92 @@ public final class SearchService {
     }
 
     public List<FileMetadata> byName(String query, SearchFilter filter) throws SQLException {
+        var matchesFile = fileFilter(query, filter);
+        var versions = repository.versions();
+        var matches = new HashMap<Long, List<FileMetadata>>();
+        for (long id : versions.keySet()) {
+            matches.put(id, repository.files(id).stream().filter(matchesFile).toList());
+        }
+        return currentResults(versions, matches, ORDER);
+    }
+
+    // 查询后面的来源期间，先查完的来源也可能被撤销或重新扫描。
+    <T> List<T> currentResults(Map<Long, String> versions, Map<Long, List<T>> results, Comparator<T> order)
+            throws SQLException {
+        var current = repository.versions();
+        return versions.entrySet().stream()
+                .filter(entry -> entry.getValue().equals(current.get(entry.getKey())))
+                .flatMap(entry -> results.getOrDefault(entry.getKey(), List.of()).stream())
+                .sorted(order).toList();
+    }
+
+    private Predicate<FileMetadata> fileFilter(String query, SearchFilter filter) {
         var terms = Keywords.split(query).stream().map(Keywords::literal).toList();
-        List<FileMetadata> matches = new ArrayList<>();
-        for (long id : repository.sources().keySet()) {
-            for (FileMetadata file : repository.files(id)) {
-                if (filter.matches(file) && terms.stream().allMatch(term -> term.matcher(file.fileName()).find())) {
-                    matches.add(file);
+        return file -> filter.matches(file) && terms.stream()
+                .allMatch(term -> term.matcher(file.fileName()).find());
+    }
+
+    /** 只为已完成扫描的来源建立正文索引，调用方可以独立决定何时重建。 */
+    public IndexReport rebuild(long id) throws IOException, SQLException {
+        var snapshot = repository.snapshot(id)
+                .orElseThrow(() -> new IllegalArgumentException("来源未扫描或授权已失效"));
+        try {
+            var source = repository.sources().get(id);
+            if (source == null) {
+                throw new CancellationException("来源授权已失效");
+            }
+            var report = ParagraphIndex.rebuild(snapshot, source, repository.files(id));
+            ParagraphIndex.requireCurrent(snapshot);
+            return report;
+        } finally {
+            snapshot.cleanupIfObsolete();
+        }
+    }
+
+    public List<ParagraphHit> byContent(String query) throws IOException, SQLException {
+        return byContent(query, "", SearchFilter.ALL);
+    }
+
+    /** 在同一段内匹配所有正文词，可同时限定文件名和属性。 */
+    public List<ParagraphHit> byContent(String query, String name, SearchFilter filter)
+            throws IOException, SQLException {
+        if (query.codePointCount(0, query.length()) > 256) {
+            throw new IllegalArgumentException("正文查询最多 256 个字符");
+        }
+        var terms = Keywords.split(query);
+        if (terms.isEmpty()) {
+            return List.of();
+        }
+        var body = ParagraphIndex.query(terms);
+        var matchesFile = fileFilter(name, filter);
+        var versions = repository.versions();
+        var hits = new HashMap<Long, List<ParagraphHit>>();
+        for (var entry : repository.sources().entrySet()) {
+            long id = entry.getKey();
+            var source = entry.getValue();
+            var snapshot = repository.snapshot(id);
+            if (snapshot.isEmpty()) {
+                continue;
+            }
+            var version = snapshot.get();
+            var candidates = new HashMap<String, FileMetadata>();
+            for (var file : repository.files(id)) {
+                if (matchesFile.test(file) && ContentReader.canRead(source, file)) {
+                    candidates.put(file.path().toString(), file);
                 }
             }
+            try {
+                hits.put(id, ParagraphIndex.find(version, source, candidates, body));
+            } catch (IOException e) {
+                // 撤销或重新扫描可能在查询中途清理旧目录。
+                if (version.isCurrent()) {
+                    throw e;
+                }
+            } finally {
+                version.cleanupIfObsolete();
+            }
         }
-        return matches.stream().sorted(ORDER).toList();
+        return currentResults(versions, hits, Comparator.comparing(ParagraphHit::file, ORDER)
+                .thenComparingInt(ParagraphHit::number));
     }
 }

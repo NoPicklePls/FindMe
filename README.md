@@ -2,7 +2,7 @@
 
 FindMe 是一个 Windows 本地文档助手。计划先支持按文件名快速查找，再加入正文预览和智能整理。桌面窗口用 JavaFX 实现，和命令行共用 Java 业务代码。
 
-**当前做到 2.3　授权文档正文提取。** 只使用自建测试目录，尚未开放用户目录扫描入口。
+**当前做到 2.4　离线正文索引和检索。** 只使用自建测试目录，尚未开放用户目录扫描入口。
 
 ## 离线检索
 
@@ -15,6 +15,15 @@ FindMe 是一个 Windows 本地文档助手。计划先支持按文件名快速�
 [ContentReader](src/main/java/org/findme/search/ContentReader.java) 只对有 `CONTENT` 权限的 TXT、PDF 和 DOCX 打开输入流，读取前后复查属性。[DocumentExtractor](src/main/java/org/findme/search/DocumentExtractor.java) 优先按 UTF-8 读取 TXT，支持 UTF-8 BOM，无 BOM 且解码失败时尝试 GB18030。PDF 与 DOCX 用 [Apache Tika](https://tika.apache.org/) 解析，不做 OCR 或递归附件解析。纯图像 PDF 可能没有可检索的文字。
 
 本轮限制单文件 16 MiB、正文 100 万个 Java 字符。按提取结果的非空行分段，去除两端空白。PDF 换行由版面决定，段号不等于页码。用 `.\mvnw.cmd "-Dtest=DocumentExtractorTest,ContentReaderTest" test` 验证。
+
+## 正文索引与授权变化
+
+扫描完成后，调用 `SearchService.rebuild(来源编号)` 为该来源建立 [Lucene](https://lucene.apache.org/core/) 索引。返回已收录文件数、段落数、跳过数和每个失败项的路径及原因。文件损坏时继续处理其他文件，索引写入失败则放弃本次提交。
+
+- `byContent("线程池 结果")` 查找同时包含这两个词的段落，`byContent("线程池", "实验报告", filter)` 还会限制文件名和文件属性。正文查询上限 256 个 Unicode 字符，空查询不返回段落。
+- [ParagraphIndex](src/main/java/org/findme/search/ParagraphIndex.java) 逐字符索引并记录位置，词内字符须连续出现，词与词之间不限顺序。每个非空段落单独保存，返回文件路径、从 1 开始的段号和原文。重新打开数据库可直接查询，无需重新解析正文。
+- 每轮扫描成功后需单独重建正文索引。成功重扫、撤销或改变授权后，旧版本立即失效。查询返回前复核所有来源的版本，命中文件已删除、属性已变或无法访问时隐藏旧段落。若大小和时间都未变，属性检查可能无法发现替换。
+- 索引包含可还原的正文，保存在本地数据库旁的 `数据库文件名.lucene-版本号` 目录，不应分享或提交。旧版本在数据库提交后清理，文件占用等异常可能导致残留并写入日志。没有加密或安全擦除保证。
 
 ## 一分钟演示第一阶段
 
@@ -57,8 +66,9 @@ java -jar .\target\findme.jar scan-demo
 | `sources` | `id` 唯一标识一次授权配置，`root` 为根目录，`level` 为权限，`skip_defaults` 为默认目录过滤开关 |
 | `source_rules` | `source_id` 关联来源，`path` 存放相对路径，`level` 为子目录权限或表示排除的 `NONE` |
 | `indexed_files` | `source_id` 与相对路径 `path` 共同标识一个文件。另存字节数 `size_bytes` 和创建、修改时间 `created_at`、`modified_at` |
+| `snapshots` | 每个成功扫描的来源对应一个唯一版本，供正文索引和查询校验 |
 
-每次替换同一来源的全部文件记录，其他来源保持不变。写入失败会回滚。两张子表都通过外键关联来源，移除来源时一并删除关联记录。不会删除磁盘上的原件。
+每次替换同一来源的全部文件记录，其他来源保持不变。写入失败会回滚。各子表都通过外键关联来源，移除来源时一并删除关联记录。不会删除磁盘上的原件。
 
 ## 后台扫描与撤销
 

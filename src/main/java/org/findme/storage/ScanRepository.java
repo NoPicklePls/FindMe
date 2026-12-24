@@ -18,14 +18,17 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Properties;
+import java.util.UUID;
 
 /** SQLite 中的来源、授权规则和最近一次成功写入的文件属性。 */
 public final class ScanRepository {
     private final String url;
+    private final Path file;
 
     public ScanRepository(Path database) throws IOException, SQLException {
-        Path file = database.toAbsolutePath().normalize();
+        file = database.toAbsolutePath().normalize();
         Files.createDirectories(file.getParent());
         url = "jdbc:sqlite:" + file;
         try (var connection = open(); var sql = connection.createStatement()) {
@@ -55,6 +58,12 @@ public final class ScanRepository {
                         PRIMARY KEY (source_id, path)
                     )
                     """);
+            sql.executeUpdate("""
+                    CREATE TABLE IF NOT EXISTS snapshots (
+                        source_id INTEGER PRIMARY KEY REFERENCES sources(id) ON DELETE CASCADE,
+                        version TEXT NOT NULL UNIQUE
+                    )
+                    """);
         }
     }
 
@@ -69,6 +78,21 @@ public final class ScanRepository {
         try (var connection = open()) {
             return readSources(connection);
         }
+    }
+
+    /** 一条查询统一复核所有来源。旧版数据库中未重扫的来源仍能按文件名检索。 */
+    public Map<Long, String> versions() throws SQLException {
+        var versions = new HashMap<Long, String>();
+        try (var connection = open(); var sql = connection.createStatement();
+             var rows = sql.executeQuery("""
+                     SELECT id, COALESCE(version, '') FROM sources
+                     LEFT JOIN snapshots ON sources.id = snapshots.source_id
+                     """)) {
+            while (rows.next()) {
+                versions.put(rows.getLong(1), rows.getString(2));
+            }
+        }
+        return Map.copyOf(versions);
     }
 
     private Map<Long, ScanSource> readSources(Connection connection) throws SQLException {
@@ -113,14 +137,14 @@ public final class ScanRepository {
 
     /** 相同配置沿用原编号。授权有变则换新编号，旧扫描任务不能写回新配置。 */
     public long saveSource(ScanSource source) throws SQLException {
-        return transaction(connection -> {
+        return transaction((connection, obsolete) -> {
             for (var entry : readSources(connection).entrySet()) {
                 ScanSource previous = entry.getValue();
                 if (previous.equals(source)) {
                     return entry.getKey();
                 }
                 if (source.root().equals(previous.root())) {
-                    deleteSource(connection, entry.getKey());
+                    deleteSource(connection, entry.getKey(), obsolete);
                 } else if (source.root().startsWith(previous.root()) || previous.root().startsWith(source.root())) {
                     throw new IllegalArgumentException("来源不能相互包含，请在已有来源中设置子目录权限");
                 }
@@ -156,7 +180,8 @@ public final class ScanRepository {
         });
     }
 
-    private boolean deleteSource(Connection connection, long id) throws SQLException {
+    private boolean deleteSource(Connection connection, long id, List<Path> obsolete) throws SQLException {
+        indexDirectory(connection, id).ifPresent(obsolete::add);
         try (var delete = connection.prepareStatement("DELETE FROM sources WHERE id = ?")) {
             delete.setLong(1, id);
             return delete.executeUpdate() == 1;
@@ -165,12 +190,12 @@ public final class ScanRepository {
 
     /** 外键级联只清除该来源的规则及文件属性，磁盘原件不参与此操作。 */
     public boolean revoke(long id) throws SQLException {
-        return transaction(connection -> deleteSource(connection, id));
+        return transaction((connection, obsolete) -> deleteSource(connection, id, obsolete));
     }
 
     /** 本次扫描成功后整批替换。新结果为空时同步清空该来源的旧记录。 */
     public boolean replaceFiles(long id, List<FileMetadata> files) throws SQLException {
-        return transaction(connection -> {
+        return transaction((connection, obsolete) -> {
             ScanSource source = findSource(connection, id);
             if (source == null || source.level() == AccessLevel.NONE) {
                 return false;
@@ -196,8 +221,67 @@ public final class ScanRepository {
                 }
                 insert.executeBatch();
             }
+            // 文件列表和索引版本一起生效。即使扫描为空，也不能复用上轮正文。
+            indexDirectory(connection, id).ifPresent(obsolete::add);
+            try (var update = connection.prepareStatement(
+                    "INSERT OR REPLACE INTO snapshots(source_id, version) VALUES (?, ?)")) {
+                update.setLong(1, id);
+                update.setString(2, UUID.randomUUID().toString());
+                update.executeUpdate();
+            }
             return true;
         });
+    }
+
+    /** 每次成功扫描都有独立的索引目录。未扫描、已撤销的来源没有可用版本。 */
+    public Optional<Snapshot> snapshot(long id) throws SQLException {
+        try (var connection = open()) {
+            return indexDirectory(connection, id).map(path -> new Snapshot(id, path));
+        }
+    }
+
+    public final class Snapshot {
+        private final long id;
+        private final Path directory;
+
+        private Snapshot(long id, Path directory) {
+            this.id = id;
+            this.directory = directory;
+        }
+
+        public Path directory() {
+            return directory;
+        }
+
+        public boolean isCurrent() throws SQLException {
+            try (var connection = open()) {
+                return indexDirectory(connection, id).filter(directory::equals).isPresent();
+            }
+        }
+
+        /** 持有旧快照的任务退出时，再尝试回收之前被占用的索引。 */
+        public void cleanupIfObsolete() throws SQLException {
+            if (!isCurrent()) {
+                IndexFiles.discard(directory);
+            }
+        }
+
+        public void checkDirectory() throws IOException {
+            IndexFiles.checkDirectory(directory);
+        }
+    }
+
+    private Optional<Path> indexDirectory(Connection connection, long id) throws SQLException {
+        try (var query = connection.prepareStatement("SELECT version FROM snapshots WHERE source_id = ?")) {
+            query.setLong(1, id);
+            try (var row = query.executeQuery()) {
+                if (!row.next()) {
+                    return Optional.empty();
+                }
+                UUID version = UUID.fromString(row.getString(1));
+                return Optional.of(file.resolveSibling(file.getFileName() + ".lucene-" + version));
+            }
+        }
     }
 
     public List<FileMetadata> files(long id) throws SQLException {
@@ -227,21 +311,25 @@ public final class ScanRepository {
 
     @FunctionalInterface
     private interface Change<T> {
-        T apply(Connection connection) throws SQLException;
+        T apply(Connection connection, List<Path> obsolete) throws SQLException;
     }
 
     // 单个仓库串行写入。删除旧数据和保存新数据必须同时成功或同时回滚。
     private synchronized <T> T transaction(Change<T> change) throws SQLException {
+        List<Path> obsolete = new ArrayList<>();
+        T result;
         try (var connection = open()) {
             connection.setAutoCommit(false);
             try {
-                T result = change.apply(connection);
+                result = change.apply(connection, obsolete);
                 connection.commit();
-                return result;
             } catch (SQLException | RuntimeException e) {
                 connection.rollback();
                 throw e;
             }
         }
+        // 只有提交成功才可删除旧索引，回滚时旧版本仍然可查。
+        obsolete.forEach(IndexFiles::discard);
+        return result;
     }
 }
