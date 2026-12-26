@@ -103,14 +103,21 @@ final class SearchResults extends HBox {
 
     void show(List<Result> rows) {
         files.setPlaceholder(label("没有匹配的文件", "secondary"));
-        files.getItems().setAll(newestFirst ? rows : rows.reversed());
+        var ordered = newestFirst ? rows : rows.reversed();
+        var selected = files.getSelectionModel().getSelectedItem();
+        // 后台同步时不要把用户正在看的文档切回第一项。
+        if (selected != null && files.getItems().equals(ordered)) return;
+        files.getItems().setAll(ordered);
         count.setText(Integer.toString(rows.size()));
         order.setDisable(rows.size() < 2);
         if (rows.isEmpty()) {
+            collapse();
             preview.getChildren().setAll(label("试试其他关键词或调整筛选条件", "secondary"));
         } else {
-            files.getSelectionModel().selectFirst();
-            files.scrollTo(0);
+            var current = selected == null ? null : ordered.stream()
+                    .filter(r -> r.file().path().equals(selected.file().path())).findFirst().orElse(null);
+            files.getSelectionModel().select(current == null ? ordered.getFirst() : current);
+            if (current == null) files.scrollTo(0);
         }
     }
 

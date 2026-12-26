@@ -13,6 +13,7 @@
 .source-primary:hover { -fx-background-color: #1656b6; }
 .source-link, .source-busy { -fx-text-fill: #2464bd; }
 .source-busy { -fx-font-size: 12px; }
+.source-live { -fx-text-fill: #27765e; -fx-font-size: 12px; -fx-graphic-text-gap: 6; }
 .source-overlay { -fx-background-color: rgba(24,35,57,.22); }
 .source-panel {
     -fx-background-color: white; -fx-background-radius: 24;

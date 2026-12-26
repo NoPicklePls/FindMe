@@ -44,15 +44,16 @@ public final class DirectoryScanner {
         FileMetadataReader.checkDirectoryChain(start);
         Deque<Path> pending = new ArrayDeque<>();
         addChildren(start, pending);
-        return scanPending(source, pending, progress);
+        return scanPending(source, pending, progress, false);
     }
 
     // 待处理栈只存路径，抛出读取异常时仍可继续处理其余条目。
     static ScanResult scanPending(ScanSource source, Deque<Path> pending) {
-        return scanPending(source, pending, count -> {});
+        return scanPending(source, pending, count -> {}, false);
     }
 
-    private static ScanResult scanPending(ScanSource source, Deque<Path> pending, IntConsumer progress) {
+    static ScanResult scanPending(ScanSource source, Deque<Path> pending, IntConsumer progress,
+                                  boolean fromWatcher) {
         List<FileMetadata> files = new ArrayList<>();
         List<Path> skipped = new ArrayList<>();
         List<ScanResult.Failure> failures = new ArrayList<>();
@@ -72,12 +73,15 @@ public final class DirectoryScanner {
                         && AccessPolicy.forDirectory(source, path) != AccessLevel.NONE) {
                     addChildren(path, pending);
                 } else if (attributes.isRegularFile()) {
+                    // 使用授权目录原有拼写，确保 SQLite 还原的绝对路径与正文索引一致。
                     files.add(FileMetadataReader.fromAttributes(path, attributes));
                     if (files.size() % 200 == 0) progress.accept(files.size());
                 } else {
                     skipped.add(path);
                 }
             } catch (IOException e) {
+                // 变更通知和实际访问之间，条目可能已经被移走或删除。
+                if (fromWatcher && e instanceof NoSuchFileException) continue;
                 failures.add(new ScanResult.Failure(path, reasonFor(e)));
             }
         }

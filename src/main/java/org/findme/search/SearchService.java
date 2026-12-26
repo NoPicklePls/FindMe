@@ -1,9 +1,12 @@
 package org.findme.search;
 
+import org.findme.access.ScanSource;
 import org.findme.model.FileMetadata;
 import org.findme.storage.ScanRepository;
+import org.findme.storage.ScanRepository.Snapshot;
 
 import java.io.IOException;
+import java.nio.file.Path;
 import java.sql.SQLException;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -63,11 +66,41 @@ public final class SearchService {
                 .allMatch(term -> term.matcher(file.fileName()).find());
     }
 
-    /** 只为已完成扫描的来源建立正文索引，调用方可以独立决定何时重建。 */
-    public IndexReport rebuild(long id) throws IOException, SQLException {
+    private void requireSelected(long id) {
         if (allowedSources != null && !allowedSources.contains(id)) {
             throw new IllegalArgumentException("来源未选中");
         }
+    }
+
+    /** 旧版只有存储路径，不能按路径删段落。首次升级时调用方需要提供全部文件。 */
+    public boolean reusable(Snapshot snapshot) throws IOException {
+        requireSelected(snapshot.id());
+        return IndexSeed.reusable(snapshot);
+    }
+
+    /** 仅写入未发布的新目录。previous 为空时完整建库，否则只解析 changed 中的文件。 */
+    public IndexReport prepareUpdate(Snapshot next, Snapshot previous, ScanSource source,
+                                     List<FileMetadata> changed, Set<Path> removed) throws IOException, SQLException {
+        requireSelected(next.id());
+        if (!next.pendingFor(repository)) {
+            throw new IllegalArgumentException("需要本库尚未发布的新版本");
+        }
+        ParagraphIndex.requireCurrent(next);
+        if (!source.equals(repository.sources().get(next.id()))) {
+            throw new CancellationException("来源授权已变更");
+        }
+        if (previous != null && (previous.id() != next.id()
+                || next.previous().filter(old -> old.directory().equals(previous.directory())).isEmpty())) {
+            throw new IllegalArgumentException("旧索引与待更新的版本不符");
+        }
+        var report = ParagraphIndex.prepare(next, previous, source, changed, removed);
+        ParagraphIndex.requireCurrent(next);
+        return report;
+    }
+
+    /** 只为已完成扫描的来源建立正文索引，调用方可以独立决定何时重建。 */
+    public IndexReport rebuild(long id) throws IOException, SQLException {
+        requireSelected(id);
         var snapshot = repository.snapshot(id)
                 .orElseThrow(() -> new IllegalArgumentException("来源未扫描或授权已失效"));
         try {

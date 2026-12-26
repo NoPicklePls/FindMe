@@ -3,6 +3,7 @@ package org.findme.desktop;
 import org.findme.access.AccessLevel;
 import org.findme.access.ScanSource;
 import org.findme.model.ScanResult;
+import org.findme.scanner.FileChanges;
 import org.findme.scanner.ScanService;
 import org.findme.search.SearchService;
 import org.findme.storage.ScanRepository;
@@ -13,10 +14,10 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutionException;
 import java.util.function.Consumer;
 
 /** 用户文件库只保存授权和检索记录，不创建、移动或删除来源中的文件。 */
@@ -24,21 +25,22 @@ final class LocalLibrary implements AutoCloseable {
     record Source(long id, String name, ScanSource config, boolean paused, boolean online, int count, Instant updated) {
     }
 
-    record Refresh(int count, int skipped, List<ScanResult.Failure> failures) {
+    record Refresh(int count, int skipped, List<ScanResult.Failure> failures,
+                   int added, int modified, int removed, int indexed, boolean rebuilt) {
         Refresh {
             failures = List.copyOf(failures);
         }
     }
 
     private final ScanRepository repository;
-    private final ScanService scanner;
     private final Path storage;
     private final Set<Long> refreshing = ConcurrentHashMap.newKeySet();
+    private final Map<Long, List<ScanResult.Failure>> unfinished = new ConcurrentHashMap<>();
+    private volatile boolean closed;
 
     LocalLibrary(Path database) throws IOException, SQLException {
         repository = new ScanRepository(database);
         storage = database.toAbsolutePath().normalize().getParent().toRealPath();
-        scanner = new ScanService(repository);
     }
 
     ScanRepository repository() {
@@ -55,7 +57,7 @@ final class LocalLibrary implements AutoCloseable {
         return List.copyOf(sources);
     }
 
-    private static boolean isOnline(Path root) {
+    static boolean isOnline(Path root) {
         try {
             ScanService.checkRoot(root);
             return true;
@@ -89,61 +91,94 @@ final class LocalLibrary implements AutoCloseable {
             throw new IllegalArgumentException("来源与 FindMe 的数据库目录不能相互包含");
         }
         ScanService.checkRoot(root);
-        return scanner.saveProfile(0, name, config, false);
+        return repository.saveProfile(0, name, config, false);
     }
 
     long edit(long id, String name, ScanSource config) throws SQLException {
-        return scanner.saveProfile(id, checkedName(name, config), config, profile(id).paused());
+        long saved = repository.saveProfile(id, checkedName(name, config), config, profile(id).paused());
+        if (saved != id) unfinished.remove(id);
+        return saved;
     }
 
     long pause(long id, boolean paused) throws SQLException {
         var profile = profile(id);
-        return scanner.saveProfile(id, profile.name(), profile.config(), paused);
+        long saved = repository.saveProfile(id, profile.name(), profile.config(), paused);
+        if (saved != id) unfinished.remove(id);
+        return saved;
     }
 
     void remove(long id) throws SQLException {
-        scanner.revoke(id);
+        repository.revoke(id);
+        unfinished.remove(id);
     }
 
     private void requireActive(long id) throws SQLException {
-        if (Thread.currentThread().isInterrupted() || !repository.versions().containsKey(id)) {
+        if (closed || Thread.currentThread().isInterrupted() || !repository.versions().containsKey(id)) {
             throw new CancellationException("刷新已取消或授权已变更");
         }
     }
 
-    /** 由界面后台任务调用。扫描完才切换文件列表，正文失败时仍能查文件名。 */
-    Refresh refresh(long id, Consumer<String> progress)
-            throws IOException, SQLException, InterruptedException, ExecutionException {
+    Refresh refresh(long id, Consumer<String> progress) throws IOException, SQLException {
+        return update(id, Set.of(), false, progress);
+    }
+
+    /** 空通知表示核对整个目录。先在独立版本准备好正文，再一次性发布对应的文件变化。 */
+    Refresh update(long id, Set<Path> notices, boolean force, Consumer<String> progress)
+            throws IOException, SQLException {
         if (!refreshing.add(id)) throw new IllegalStateException("来源正在刷新");
         try {
             var profile = profile(id);
             if (profile.paused()) throw new IllegalArgumentException("来源已暂停");
             if (!repository.markUpdated(id, null)) throw new CancellationException("授权已变更");
-            progress.accept("正在扫描文件");
+            progress.accept(notices.isEmpty() ? "正在扫描文件" : "正在检查变化");
             var config = profile.config();
             requireActive(id);
             ScanService.checkRoot(config.root());
-            var task = scanner.refresh(id, count -> progress.accept("已扫描 " + count + " 个文件"));
-            ScanService.Summary scan;
+            var next = repository.prepareSnapshot(id);
             try {
-                scan = task.get();
-            } catch (InterruptedException e) {
-                task.cancel(true);
-                throw e;
-            }
+                var previous = next.previous().orElse(null);
+                var search = new SearchService(repository);
+                boolean content = config.level() == AccessLevel.CONTENT
+                        || config.directoryLevels().containsValue(AccessLevel.CONTENT);
+                // 旧格式、缺失的索引或重启后无法定位的失败项，需要一次完整重建。
+                boolean rebuild = force || previous == null
+                        || (profile.updated() == null && !unfinished.containsKey(id))
+                        || (content && !search.reusable(previous));
+                var changes = FileChanges.collect(config, repository.files(id), notices,
+                        unfinished.getOrDefault(id, List.of()), rebuild,
+                        count -> progress.accept("已扫描 " + count + " 个文件"));
+                var failures = new ArrayList<>(changes.failures());
+                int indexed = 0;
+                if (rebuild || !changes.changed().isEmpty() || !changes.removed().isEmpty()) {
+                    if (content) {
+                        progress.accept(rebuild ? "正在建立正文索引" : "正在更新正文索引");
+                        requireActive(id);
+                        var index = search.prepareUpdate(next, rebuild ? null : previous, config,
+                                changes.changed(), changes.removed());
+                        failures.addAll(index.failures());
+                        indexed = index.indexed();
+                    }
+                    // 设备在扫描期间断开时保留上次成功的记录。
+                    ScanService.checkRoot(config.root());
+                    requireActive(id);
+                    if (!repository.publish(next, changes.changed(), changes.removed())) {
+                        throw new CancellationException("刷新期间授权或索引版本已变更");
+                    }
+                } else if (!next.isCurrent()) {
+                    throw new CancellationException("刷新期间索引版本已变更");
+                }
 
-            var failures = new ArrayList<>(scan.failures());
-            if (config.level() == AccessLevel.CONTENT || config.directoryLevels().containsValue(AccessLevel.CONTENT)) {
-                progress.accept("已扫描 " + scan.indexed() + " 个文件，正在建立正文索引");
-                requireActive(id);
-                var index = new SearchService(repository).rebuild(id);
-                failures.addAll(index.failures());
+                if (Thread.currentThread().isInterrupted()
+                        || !repository.markUpdated(id, failures.isEmpty() ? Instant.now() : null)) {
+                    throw new CancellationException("刷新已取消或授权已变更");
+                }
+                if (failures.isEmpty()) unfinished.remove(id);
+                else unfinished.put(id, List.copyOf(failures));
+                return new Refresh(changes.total(), changes.skipped(), failures, changes.added(),
+                        changes.modified(), changes.removed().size(), indexed, rebuild);
+            } finally {
+                next.cleanupIfObsolete();
             }
-            if (Thread.currentThread().isInterrupted()
-                    || !repository.markUpdated(id, failures.isEmpty() ? Instant.now() : null)) {
-                throw new CancellationException("刷新已取消或授权已变更");
-            }
-            return new Refresh(scan.indexed(), scan.skipped(), failures);
         } finally {
             refreshing.remove(id);
         }
@@ -151,6 +186,7 @@ final class LocalLibrary implements AutoCloseable {
 
     @Override
     public void close() {
-        scanner.close();
+        closed = true;
+        unfinished.clear();
     }
 }

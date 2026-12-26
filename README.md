@@ -2,7 +2,7 @@
 
 FindMe 是一个 Windows 本地文档助手。JavaFX 桌面窗口和命令行共用文件名检索、属性筛选和离线正文检索代码。
 
-**当前做到 2.7　文件来源管理与手动刷新。** 桌面端可搜索自己授权的文件夹，也可单独体验 7 份临时样例。默认仅索引文件信息，正文检索需单独授权。
+**当前做到 2.8　索引自动更新。** 窗口打开后即在后台检查已授权并启用的文件夹。运行期间文件变化会自动更新搜索结果，支持手动补查。默认只索引文件信息，正文检索需单独授权。
 
 ## 运行桌面窗口
 
@@ -26,22 +26,34 @@ java -jar .\target\findme.jar
 
 ## 管理文件来源
 
-点击文件查找左下角的库名，打开[文件来源面板](docs/screenshots/sources-2.7.png)。右上角可添加来源，每个来源右侧的“•••”提供以下操作。
+点击文件查找左下角的库名，打开[文件来源面板](docs/screenshots/sources-2.8.png)。右上角可添加来源，每个来源右侧的“•••”提供以下操作。
 
 | 操作 | 结果 |
 |---|---|
-| 立即刷新 | 重新扫描当前来源及全部未排除的子目录。文件新增、修改、改名或删除后需要手动刷新，也可点“全部刷新” |
+| 立即刷新 | 核对当前来源所有获准访问的文件，补上遗漏的变化。也可点“全部刷新” |
+| 重建索引 | 重新扫描该来源，按权限重新解析全部支持的正文，适用于结果仍有遗漏的情况 |
 | 修改名称与权限 | 单独改名沿用原索引。更改权限或排除规则后清除旧记录，按新规则重新扫描启用的来源 |
 | 暂停使用、恢复使用 | 暂停时保留名称、路径与规则，清除文件记录和正文索引。恢复后重新扫描 |
 | 移除来源 | 二次确认后撤销授权并清除该来源的本地记录和索引，磁盘上的原件保留 |
 
 **授权范围**　默认“仅文件信息”，可按需改为“文件信息及正文”。展开“排除与子目录权限”可排除文件、目录或单独授权子目录。默认跳过 `.git`、`.idea`、`node_modules`、`target`。来源之间不能互相包含，也不能与本地库目录互相包含。建议先选独立的小文件夹试用。
 
-**更新状态**　首次添加后后台扫描，关闭面板可继续查询。部分文件失败时点失败项数查看本轮的路径和原因，其他成功项仍可搜索。来源暂时离线时保留上次的记录，查询跳过该来源。重新连接设备后可手动刷新。中断或部分完成的来源重启后显示“待刷新”，失败明细仅保留在当前会话。2.7 暂未启用启动时自动更新和实时监听。
+**更新状态**　绿色圆点表示正在监听，旁边显示最近一轮的新增、修改和移除数量。移动或改名按移除旧路径、添加新路径计算。部分文件失败时点失败项数查看路径和原因，其他成功项仍可搜索。失败明细仅保留在当前会话。
 
 **保存和退出**　请从同一工作目录启动。个人库保存在 `data/library/`，包含 `index.db`、已授权的本地正文索引和关闭偏好 `settings.properties`。正常退出后仍可查询已完成的索引。关闭窗口默认完全退出，支持托盘时可勾选“关闭窗口后留在系统托盘”。双击托盘图标恢复窗口，右键菜单可打开或退出。构建前请先完全退出。
 
 **样例演示**　在来源面板底部切换到样例库。首次进入时生成 7 份临时 TXT、DOCX 和 PDF，与个人库分开存放。默认按正文查“线程池”命中 5 份。改为“线程池 复用”只命中定稿第 2 段。按文件名查“实验报告”得到初稿、定稿和归档各一份，归档只允许查询属性。正常退出时清理临时样例、数据库和索引。
+
+## 验证自动更新
+
+1. 新建独立的测试文件夹，添加为来源，选择“文件信息及正文”。在查找页输入“课程答辩”，保持搜索框不动。
+2. 在该目录下新建子目录，保存一份包含“课程答辩”的 TXT。稍等片刻，[命中结果和来源统计](docs/screenshots/update-2.8.png)会自动变化。修改文字、移动文件、删除文件，检查结果能否跟随。
+3. 暂停来源后，原命中消失。暂停期间添加另一份含关键词的文件，恢复使用后会检索到它。勾选保留在托盘后，关闭窗口仍会继续更新。
+4. 完全退出 FindMe，修改测试文件，再从同一工作目录启动。首页出现后即开始检查，进入查找页即可查询。未添加来源时不会扫描个人目录。
+
+**更新范围**　每次启动检查文件路径、大小、创建和修改时间。正常运行时合并短时间内的通知，优先核对变动文件或子目录。未变文件复用已有的正文索引。升级 2.7 的正文库时首次需要重新建索引，之后可以增量更新。中途退出、上次未完整刷新或索引无法打开时也可能重建。
+
+**异常处理**　来源离线期间保留原记录并从查询中跳过，每 5 秒核对已启用来源的根目录，恢复后自动补查。监听不可用时显示提示，每 30 秒尝试恢复并检查文件变化。Windows 使用 JDK 的 `FILE_TREE` 递归监听扩展，编译时可能出现非标准 API 警告。操作系统可能合并或遗漏通知，遇到漏项可先点“立即刷新”。程序退出期间若文件被替换且大小和时间完全不变，可用“重建索引”重新读取获准访问的正文。
 
 ## 演示同名报告的正文检索
 
@@ -88,7 +100,7 @@ java -jar .\target\findme.jar search-demo "线程池 复用"
 
 - `byContent("线程池 结果")` 查找同时包含这两个词的段落，`byContent("线程池", "实验报告", filter)` 还会限制文件名和文件属性。正文查询上限 256 个 Unicode 字符，空查询不返回段落。
 - [ParagraphIndex](src/main/java/org/findme/search/ParagraphIndex.java) 逐字符索引并记录位置，词内字符须连续出现，词与词之间不限顺序。每个非空段落单独保存，返回文件路径、从 1 开始的段号和原文。重新打开数据库可直接查询，无需重新解析正文。
-- 每轮扫描成功后需单独重建正文索引。成功重扫、撤销或改变授权后，旧版本立即失效。查询返回前复核所有来源的版本，命中文件已删除、属性已变或无法访问时隐藏旧段落。若大小和时间都未变，属性检查可能无法发现替换。
+- 桌面个人库通过 `SearchService.prepareUpdate` 在独立目录中准备下一版本，复用已提交的 Lucene 索引文件。优先用硬链接复用不可变的索引段，系统不支持时复制索引文件。此过程不对个人文件创建链接。SQLite 事务同时提交文件记录变化和索引版本。撤销或改变授权后旧版本失效，查询返回前会复核版本。命中文件已删除、属性已变或无法访问时隐藏旧段落。
 - 索引包含可还原的正文，保存在本地数据库旁的 `数据库文件名.lucene-版本号` 目录，不应分享或提交。旧版本在数据库提交后清理，文件占用等异常可能导致残留并写入日志。没有加密或安全擦除保证。
 
 ## 一分钟演示第一阶段
@@ -135,11 +147,11 @@ java -jar .\target\findme.jar scan-demo
 | `indexed_files` | `source_id` 与相对路径 `path` 共同标识一个文件。另存字节数 `size_bytes` 和创建、修改时间 `created_at`、`modified_at` |
 | `snapshots` | 每个成功扫描的来源对应一个唯一版本，供正文索引和查询校验 |
 
-每次替换同一来源的全部文件记录，其他来源保持不变。写入失败会回滚。各子表都通过外键关联来源，移除来源时一并删除关联记录。不会删除磁盘上的原件。
+命令行演示整批替换当前来源的文件记录。桌面端按路径删除旧行、添加或更新有变化的记录，未变化时沿用原版本。写入失败会回滚。各子表都通过外键关联来源，移除来源时一并删除关联记录。不会删除磁盘上的原件。
 
 ## 后台扫描与撤销
 
-[ScanService](src/main/java/org/findme/scanner/ScanService.java) 用两个工作线程处理不同来源。同一来源在任务结束前重复刷新，会得到同一个任务。一个来源内部逐层遍历，写入 SQLite 前核对当前任务和授权编号。
+命令行演示通过 [ScanService](src/main/java/org/findme/scanner/ScanService.java) 提交整批扫描任务。桌面端由 [SourceController](src/main/java/org/findme/desktop/SourceController.java) 调度增量任务，最多并行处理两个来源。同一来源在更新期间收到的新通知会在下一轮集中处理。提交前复核授权编号和已有版本。
 
 - 根目录无法访问时，刷新任务报告失败，保留上次成功的记录。个别子项失败时，保存本轮成功项，并返回失败清单。
 - 修改权限或停用来源时，旧编号失效。重新授权后必须重新扫描。
@@ -245,7 +257,10 @@ Get-Content -LiteralPath .\logs\findme.log -Encoding UTF8 -Tail 20
 | [FindMeDesktop.java](src/main/java/org/findme/desktop/FindMeDesktop.java) 与 [界面样式](src/main/resources/org/findme/desktop/findme.css) | 窗口、首页和文件查找页的入口及外观 |
 | [SearchPage.java](src/main/java/org/findme/desktop/SearchPage.java) 与 [LibrarySearch.java](src/main/java/org/findme/desktop/LibrarySearch.java) | 切换库、后台查询、按可用来源筛选、按文件汇总段落 |
 | [SourceManager.java](src/main/java/org/findme/desktop/SourceManager.java) 与 [SourceForm.java](src/main/java/org/findme/desktop/SourceForm.java) | 来源面板、授权表单和排除规则 |
-| [SourceController.java](src/main/java/org/findme/desktop/SourceController.java) 与 [LocalLibrary.java](src/main/java/org/findme/desktop/LocalLibrary.java) | 后台任务与进度、授权变更、扫描、重建正文索引 |
+| [SourceController.java](src/main/java/org/findme/desktop/SourceController.java) 与 [LocalLibrary.java](src/main/java/org/findme/desktop/LocalLibrary.java) | 后台任务与进度、启动检查、授权变更、增量更新与发布 |
+| [SourceWatcher.java](src/main/java/org/findme/scanner/SourceWatcher.java) 与 [FileChanges.java](src/main/java/org/findme/scanner/FileChanges.java) | 监听、合并通知、计算新增修改和移除的路径 |
+| [SourceWatcherTest.java](src/test/java/org/findme/scanner/SourceWatcherTest.java) 与 [IncrementalLibraryTest.java](src/test/java/org/findme/desktop/IncrementalLibraryTest.java) | 目录移动、连续写入、停用与重连、文件变化及正文授权 |
+| [IncrementalIndexTest.java](src/test/java/org/findme/search/IncrementalIndexTest.java) 与 [IncrementalSnapshotTest.java](src/test/java/org/findme/storage/IncrementalSnapshotTest.java) | 旧版索引、增量复用、事务回滚和并发更新 |
 | [LocalLibraryTest.java](src/test/java/org/findme/desktop/LocalLibraryTest.java) 与 [LibrarySearchTest.java](src/test/java/org/findme/desktop/LibrarySearchTest.java) | 验证重启、权限调整、撤销、刷新与查询范围 |
 | [CloseBehavior.java](src/main/java/org/findme/desktop/CloseBehavior.java) | 保存关闭偏好，处理托盘恢复与退出 |
 | [DemoLibraryTest.java](src/test/java/org/findme/desktop/DemoLibraryTest.java) | 验证不同范围的匹配、筛选、正文权限和临时目录清理 |

@@ -14,6 +14,7 @@ public final class FindMeDesktop extends Application {
     private WindowFrame frame;
     private HomePage home;
     private SearchPage search;
+    private SourceController sources;
     private boolean switching;
     private CloseBehavior closeBehavior;
     private static final Path LIBRARY = Path.of("data", "library");
@@ -41,6 +42,9 @@ public final class FindMeDesktop extends Application {
         switching = true;
         home.setOpacity(0);
         stage.show();
+        // 首页出现后即在后台核对授权来源，无需先打开查找页。
+        sources = new SourceController(LIBRARY.resolve("index.db"));
+        sources.start();
         new BubbleReveal(home, null, true,
                 spread -> home.setControlsOpacity(BubbleReveal.fade((spread - 0.28) / 0.62)))
                 .start(() -> switching = false);
@@ -50,7 +54,7 @@ public final class FindMeDesktop extends Application {
     private void openSearch() {
         if (switching) return;
         if (search == null) {
-            search = new SearchPage(frame, () -> switchPage(false), LIBRARY.resolve("index.db"), closeBehavior);
+            search = new SearchPage(frame, () -> switchPage(false), sources, closeBehavior);
             frame.getChildren().add(search);
             // 首次创建控件和排版的耗时不计入动画进度。
             frame.applyCss();
@@ -88,5 +92,6 @@ public final class FindMeDesktop extends Application {
         if (search != null) {
             search.close();
         }
+        if (sources != null) sources.close();
     }
 }

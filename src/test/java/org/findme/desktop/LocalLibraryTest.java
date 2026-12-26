@@ -137,7 +137,7 @@ class LocalLibraryTest {
             assertThrows(CancellationException.class, () -> library.refresh(id, message -> {
                 messages.add(message);
                 if (messages.size() == 2) {
-                    // 文件列表刚写入，正文尚未打开。此时模拟撤销，并立刻重新授权为仅属性。
+                    // 新的文件列表已准备好，正文尚未打开。此时模拟撤销，并立刻重新授权为仅属性。
                     try {
                         library.remove(id);
                         library.add("课程", new ScanSource(root));

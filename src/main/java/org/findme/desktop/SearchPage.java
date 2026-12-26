@@ -17,8 +17,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
-import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -38,8 +39,9 @@ final class SearchPage extends StackPane implements AutoCloseable {
     private volatile long revision;
     private boolean demo;
     private boolean syncing;
+    private Set<Long> active = Set.of();
 
-    SearchPage(WindowFrame frame, Runnable back, Path database, CloseBehavior closeBehavior) {
+    SearchPage(WindowFrame frame, Runnable back, SourceController sources, CloseBehavior closeBehavior) {
         getStyleClass().add("search-page");
         var home = Icon.button("返回 FindMe 首页", "M15 5l-7 7 7 7");
         home.setText("FindMe");
@@ -53,7 +55,7 @@ final class SearchPage extends StackPane implements AutoCloseable {
         getChildren().add(content);
         VBox.setVgrow(results, Priority.ALWAYS);
         filters.attach(this, bar, this::schedule);
-        sources = new SourceController(database, this::catalogChanged, this::progress);
+        this.sources = sources;
         manager = new SourceManager(sources, closeBehavior, this::setDemo, this::focusInput);
         getChildren().add(manager);
         content.disableProperty().bind(manager.visibleProperty());
@@ -69,7 +71,7 @@ final class SearchPage extends StackPane implements AutoCloseable {
         scope.valueProperty().addListener((o, old, value) -> schedule());
         query.setOnAction(event -> search());
         results.message("正在打开个人文件库…");
-        sources.load();
+        sources.observe(this::catalogChanged, this::progress);
     }
 
     void focusInput() {
@@ -85,7 +87,8 @@ final class SearchPage extends StackPane implements AutoCloseable {
         scope.setValue(demo ? "正文" : "全部");
         filters.locations(locations(), true);
         syncing = false;
-        catalogChanged();
+        progress();
+        search();
     }
 
     private List<String> locations() {
@@ -107,7 +110,12 @@ final class SearchPage extends StackPane implements AutoCloseable {
         syncing = false;
         manager.update();
         progress();
-        search();
+        if (demo) return;
+        var online = sources.sources().stream().filter(LocalLibrary.Source::online)
+                .map(LocalLibrary.Source::id).collect(Collectors.toSet());
+        boolean preserve = online.containsAll(active) && !active.isEmpty();
+        active = online;
+        search(preserve);
     }
 
     void setControlsOpacity(double opacity) {
@@ -143,6 +151,10 @@ final class SearchPage extends StackPane implements AutoCloseable {
     }
 
     private void search() {
+        search(false);
+    }
+
+    private void search(boolean preserve) {
         delay.stop();
         long request = ++revision;
         if (!demo && !sources.problem().isEmpty()) {
@@ -166,7 +178,7 @@ final class SearchPage extends StackPane implements AutoCloseable {
         }
         var filter = filters.filter();
         String location = filters.location();
-        results.message(sample ? "正在查询样例库…" : "正在查找…");
+        if (!preserve) results.message(sample ? "正在查询样例库…" : "正在查找…");
         worker.execute(() -> {
             if (request != revision) return;
             try {
@@ -197,7 +209,6 @@ final class SearchPage extends StackPane implements AutoCloseable {
     public void close() {
         delay.stop();
         revision++;
-        sources.close();
         worker.execute(() -> {
             try {
                 if (examples != null) examples.close();

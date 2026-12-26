@@ -234,12 +234,14 @@ final class SourceManager extends StackPane {
         var menu = new ContextMenu();
         var refresh = item("立即刷新", () -> controller.refresh(source));
         refresh.setDisable(source.paused() || controller.refreshing(source.id()));
+        var rebuild = item("重建索引", () -> controller.rebuild(source));
+        rebuild.setDisable(refresh.isDisable() || !source.online());
         var edit = item("修改名称与权限", () -> edit(source.config().root(), source));
         var pause = item(source.paused() ? "恢复使用" : "暂停使用", () -> {
             pending(true);
             controller.pause(source, this::saved, this::failed);
         });
-        menu.getItems().addAll(refresh, edit, pause, item("移除来源", () -> confirmRemove(source)));
+        menu.getItems().addAll(refresh, rebuild, edit, pause, item("移除来源", () -> confirmRemove(source)));
         more.setContextMenu(menu);
         more.setOnAction(e -> menu.show(more, javafx.geometry.Side.BOTTOM, 0, 0));
         var path = label(source.config().root().toString(), "source-muted");
@@ -260,6 +262,16 @@ final class SourceManager extends StackPane {
         if (controller.refreshing(source.id())) progressLabels.put(source.id(), status);
         status.setMaxWidth(230);
         var row = new VBox(5, line(9, name, status, more), path, footer);
+        String warning = controller.warning(source.id());
+        if (!warning.isBlank()) row.getChildren().add(label(warning, "source-problems"));
+        else if (controller.watching(source.id()) && !controller.refreshing(source.id())) {
+            var indicator = label("实时监听", "source-live");
+            indicator.setGraphic(new javafx.scene.shape.Circle(3, javafx.scene.paint.Color.web("#319775")));
+            indicator.setTooltip(new Tooltip("运行时自动更新。若结果有遗漏，可在右上角菜单中刷新或重建索引。"));
+            var changes = label(controller.detail(source.id()), "source-muted");
+            changes.setTooltip(new Tooltip("最近一次更新的文件数量，改名和移动按移除旧路径、添加新路径计算。"));
+            row.getChildren().add(line(16, indicator, changes));
+        }
         row.getStyleClass().add("source-row");
         return row;
     }
