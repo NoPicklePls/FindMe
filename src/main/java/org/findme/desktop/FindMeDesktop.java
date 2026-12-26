@@ -12,6 +12,7 @@ public final class FindMeDesktop extends Application {
     private WindowFrame frame;
     private HomePage home;
     private SearchPage search;
+    private boolean switching;
 
     public static void launchDesktop() {
         launch(FindMeDesktop.class);
@@ -31,19 +32,48 @@ public final class FindMeDesktop extends Application {
         home = new HomePage(frame, this::openSearch);
         frame.getChildren().add(home);
         stage.setScene(scene);
+        switching = true;
+        home.setOpacity(0);
         stage.show();
+        new BubbleReveal(home, null, true,
+                spread -> home.setControlsOpacity(BubbleReveal.fade((spread - 0.28) / 0.62)))
+                .start(() -> switching = false);
         home.focusInput();
     }
 
     private void openSearch() {
+        if (switching) return;
         if (search == null) {
-            search = new SearchPage(frame, () -> {
-                frame.getChildren().setAll(home);
-                home.focusInput();
-            });
+            search = new SearchPage(frame, () -> switchPage(false));
+            frame.getChildren().add(search);
+            // 首次创建控件和排版的耗时不计入动画进度。
+            frame.applyCss();
+            frame.layout();
         }
-        frame.getChildren().setAll(search);
-        search.focusInput();
+        switchPage(true);
+    }
+
+    private void switchPage(boolean entering) {
+        if (switching) return;
+        switching = true;
+        home.setVisible(true);
+        search.setVisible(true);
+        home.setMouseTransparent(true);
+        search.setMouseTransparent(true);
+        if (entering) search.focusInput();
+        else home.focusInput();
+
+        var reveal = new BubbleReveal(search, home.searchOrigin(), entering, spread -> {
+            home.setControlsOpacity(1 - BubbleReveal.fade(spread / 0.29));
+            search.setControlsOpacity(BubbleReveal.fade((spread - 0.48) / 0.48));
+        });
+        reveal.start(() -> {
+            home.setVisible(!entering);
+            search.setVisible(entering);
+            home.setMouseTransparent(false);
+            search.setMouseTransparent(false);
+            switching = false;
+        });
     }
 
     @Override

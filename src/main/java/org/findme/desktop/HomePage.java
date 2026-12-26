@@ -1,10 +1,12 @@
 package org.findme.desktop;
 
+import javafx.animation.Interpolator;
 import javafx.animation.KeyFrame;
 import javafx.animation.KeyValue;
 import javafx.animation.PauseTransition;
 import javafx.animation.Timeline;
 import javafx.beans.binding.Bindings;
+import javafx.beans.value.ChangeListener;
 import javafx.css.PseudoClass;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -38,6 +40,8 @@ final class HomePage extends StackPane {
     private final Label notice = new Label();
     private final PauseTransition dismiss = new PauseTransition(Duration.seconds(2.6));
     private final Region wallpaper = new Region();
+    private final VBox center = new VBox(16);
+    private final Region searchBubble;
     private final Group glassMask = new Group();
     private final Image lake = new Image(getClass().getResource("lake.jpg").toExternalForm());
     private final Image hills = new Image(getClass().getResource("hills.jpg").toExternalForm());
@@ -59,15 +63,19 @@ final class HomePage extends StackPane {
         var logo = new Label("FindMe");
         logo.getStyleClass().add("brand");
         var header = frame.header(logo, null);
+        header.opacityProperty().bind(center.opacityProperty());
         setAlignment(header, Pos.TOP_CENTER);
 
-        var dock = new HBox(
-                entry("复原快照", Icon.RESTORE, null),
-                entry("建立快照", Icon.CREATE, null),
-                entry("文件查找", Icon.SEARCH, openSearch),
-                entry("文件管理", Icon.FOLDER, null));
-        dock.setAlignment(Pos.CENTER);
-        var center = new VBox(16, taskBar(), dock);
+        var dock = new BubbleDock(this::frostBehind);
+        dock.addEntry("复原快照", Icon.RESTORE, () -> message("复原快照尚未开放"));
+        dock.addEntry("建立快照", Icon.CREATE, () -> message("建立快照尚未开放"));
+        searchBubble = dock.addEntry("文件查找", Icon.SEARCH, () -> {
+            notice.setVisible(false);
+            openSearch.run();
+        });
+        dock.addEntry("文件管理", Icon.FOLDER, () -> message("文件管理尚未开放"));
+        center.getChildren().addAll(taskBar(), dock);
+        frost.opacityProperty().bind(center.opacityProperty());
         center.setMaxHeight(USE_PREF_SIZE);
         center.maxWidthProperty().bind(Bindings.min(566, Bindings.max(400, widthProperty().multiply(0.51))));
         setAlignment(center, Pos.TOP_CENTER);
@@ -85,6 +93,14 @@ final class HomePage extends StackPane {
 
     void focusInput() {
         prompt.requestFocus();
+    }
+
+    Region searchOrigin() {
+        return searchBubble;
+    }
+
+    void setControlsOpacity(double opacity) {
+        center.setOpacity(opacity);
     }
 
     private void frostBehind(Region control) {
@@ -112,59 +128,24 @@ final class HomePage extends StackPane {
         send.disableProperty().bind(prompt.textProperty().map(String::isBlank));
         send.setOnAction(event -> message("AI 助手尚未接入，任务未发送"));
         prompt.setOnAction(event -> send.fire());
-        var bar = new HBox(12, Icon.sparkle(), prompt, send);
+        var bar = new HBox(12, Icon.line(Icon.MESSAGE, 21), prompt, send);
         frostBehind(bar);
         bar.getStyleClass().add("task-bar");
         bar.setAlignment(Pos.CENTER_LEFT);
         return bar;
     }
 
-    private StackPane entry(String name, String path, Runnable action) {
-        var glass = new StackPane(Icon.line(path, 23));
-        frostBehind(glass);
-        glass.getStyleClass().add("bubble");
-        var button = new Button("", glass);
-        button.setAccessibleText(name);
-        button.getStyleClass().add("entry");
-        button.setOnAction(event -> {
-            if (action == null) {
-                message(name + "尚未开放");
-            } else {
-                notice.setVisible(false);
-                action.run();
-            }
-        });
-
-        // 感应区比圆形图标稍大。键盘移动焦点时也显示名称。
-        var label = new Label(name);
-        label.getStyleClass().add("entry-name");
-        label.setMouseTransparent(true);
-        label.setTranslateY(48);
-        label.setOpacity(0);
-        var motion = new Timeline();
-        label.visibleProperty().bind(button.hoverProperty().or(button.focusVisibleProperty()));
-        label.visibleProperty().addListener((o, old, active) -> {
-            motion.stop();
-            motion.getKeyFrames().setAll(new KeyFrame(Duration.millis(160),
-                    new KeyValue(glass.scaleXProperty(), active ? 1.18 : 1),
-                    new KeyValue(glass.scaleYProperty(), active ? 1.18 : 1),
-                    new KeyValue(glass.translateYProperty(), active ? -6 : 0),
-                    new KeyValue(label.opacityProperty(), active ? 1 : 0)));
-            motion.playFromStart();
-        });
-        return new StackPane(button, label);
-    }
-
     private void backgroundMenu() {
         var pick = Icon.button("更换背景", Icon.IMAGE);
+        frostBehind(pick);
+        pick.opacityProperty().bind(center.opacityProperty());
         pick.getStyleClass().add("pick");
-        pick.textProperty().bind(Bindings.when(pick.hoverProperty().or(pick.focusVisibleProperty()))
-                .then("更换背景").otherwise(""));
         setAlignment(pick, Pos.BOTTOM_RIGHT);
         setMargin(pick, new Insets(0, 23, 21, 0));
         getChildren().add(pick);
 
         var menu = new Flyout(this, pick, Pos.BOTTOM_RIGHT);
+        animatePicker(pick, menu);
         setMargin(menu, new Insets(0, 23, 69, 0));
         var title = new Label("首页背景");
         title.getStyleClass().add("panel-title");
@@ -177,6 +158,42 @@ final class HomePage extends StackPane {
             chooseImage();
         });
         menu.getChildren().addAll(title, choices, local);
+    }
+
+    private void animatePicker(Button pick, Flyout menu) {
+        // 右边缘保持静止，逐步露出整行文字，避免重排时出现省略号。
+        var label = new Label("更换背景");
+        label.setMinWidth(USE_PREF_SIZE);
+        var slot = new StackPane(label);
+        slot.setAlignment(Pos.CENTER_LEFT);
+        setMargin(label, new Insets(0, 0, 0, 6));
+        slot.setMinWidth(0);
+        slot.setPrefWidth(0);
+        slot.setOpacity(0);
+        var clip = new Rectangle();
+        clip.widthProperty().bind(slot.widthProperty());
+        clip.heightProperty().bind(slot.heightProperty());
+        slot.setClip(clip);
+        var content = new HBox(pick.getGraphic(), slot);
+        content.setAlignment(Pos.CENTER_LEFT);
+        pick.setGraphic(content);
+
+        var ease = Interpolator.SPLINE(0.36, 0, 0.3, 1);
+        var reveal = new Timeline(
+                new KeyFrame(Duration.ZERO, new KeyValue(slot.prefWidthProperty(), 0),
+                        new KeyValue(slot.opacityProperty(), 0)),
+                new KeyFrame(Duration.millis(235), new KeyValue(slot.prefWidthProperty(), 62, ease),
+                        new KeyValue(slot.opacityProperty(), 1, Interpolator.EASE_BOTH)));
+        reveal.setRate(-1.25);
+        ChangeListener<Boolean> update = (o, old, value) -> {
+            boolean expand = pick.isHover() || pick.isFocusVisible() || menu.isVisible();
+            if (expand == (reveal.getRate() > 0)) return;
+            reveal.setRate(expand ? 1 : -1.25);
+            reveal.play();
+        };
+        pick.hoverProperty().addListener(update);
+        pick.focusVisibleProperty().addListener(update);
+        menu.visibleProperty().addListener(update);
     }
 
     private Button preset(String name, Image image, Flyout menu) {

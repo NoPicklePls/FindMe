@@ -40,7 +40,7 @@
 }
 .task-bar { -fx-padding: 0 8 0 16; -fx-pref-height: 52; }
 .task-bar:focus-within { -fx-background-color: rgba(251,253,255,.88); }
-.sparkle { -fx-fill: linear-gradient(from 0% 84% to 92% 18%, #22a69a, #2282ed 42%, #7961dc 77%, #ce89df); }
+.task-bar .glyph { -fx-stroke: #4c5962; -fx-stroke-width: 1.65; }
 .send { -fx-background-color: #172e40; -fx-background-radius: 50; -fx-min-width: 34; -fx-min-height: 34; }
 .send:hover { -fx-background-color: #2566ac; }
 .send .glyph { -fx-stroke: white; -fx-stroke-width: 2.3; }
@@ -55,12 +55,12 @@
 .bubble {
     -fx-min-width: 48; -fx-min-height: 48;
     -fx-max-width: 48; -fx-max-height: 48;
-    -fx-background-color: rgba(247,252,255,.80);
+    -fx-background-color: rgba(247,252,255,.54);
+    -fx-border-color: rgba(255,255,255,.66);
     -fx-effect: dropshadow(gaussian, rgba(3,36,54,.21), 15, .05, 0, 5);
 }
-.bubble .glyph { -fx-stroke: #19313c; -fx-stroke-width: 1.65; }
-.entry:hover .bubble, .entry:focus-visible .bubble { -fx-background-color: #fbfdff; }
-.entry:pressed .bubble { -fx-background-color: #d9e8f5; }
+.bubble .glyph { -fx-stroke: #142a33; -fx-stroke-width: 1.7; }
+.entry:pressed .bubble { -fx-background-color: rgba(228,242,255,.68); }
 .notice, .entry-name {
     -fx-padding: 5 10;
     -fx-font-size: 13px;
@@ -69,8 +69,11 @@
     -fx-background-radius: 11;
 }
 .notice { -fx-padding: 9 18; -fx-background-radius: 24; }
-.pick { -fx-min-height: 38; -fx-min-width: 38; -fx-padding: 0 10; -fx-font-size: 13px; }
-.pick:hover { -fx-background-color: #fafcff; }
+.pick, .pick:hover {
+    -fx-min-height: 38; -fx-min-width: 38; -fx-padding: 0 9; -fx-font-size: 13px;
+    -fx-background-color: rgba(249,252,255,.67); -fx-border-color: rgba(255,255,255,.65);
+}
+.pick .glyph { -fx-stroke: #22323e; }
 
 /* 两页共用的浮层 */
 .flyout {

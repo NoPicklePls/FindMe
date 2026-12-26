@@ -16,6 +16,7 @@ final class Icon {
     static final String FILTER = "M3 7h4m5 0h9M3 17h10m5 0h3M12 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M18 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0";
     static final String UP = "M12 20V4m-7 7 7-7 7 7";
     static final String DOWN = "M12 4v16m-7-7 7 7 7-7";
+    static final String MESSAGE = "M8 3.5h8a5.5 5.5 0 0 1 5.5 5.5v4a5.5 5.5 0 0 1-5.5 5.5h-5L5 21v-3.4A5.5 5.5 0 0 1 2.5 13V9A5.5 5.5 0 0 1 8 3.5ZM8 9h8M8 13h5";
 
     private Icon() {
     }
@@ -25,14 +26,6 @@ final class Icon {
         shape.setContent(path);
         shape.getStyleClass().add("glyph");
         return sized(shape, size);
-    }
-
-    static Group sparkle() {
-        var shape = new SVGPath();
-        shape.setContent("M11.5 2Q13 11 22 12.5Q13 14 11.5 23Q10 14 1 12.5Q10 11 11.5 2Z"
-                + "M19 0Q19.6 4 23 4.5Q19.6 5 19 9Q18.4 5 15 4.5Q18.4 4 19 0Z");
-        shape.getStyleClass().add("sparkle");
-        return sized(shape, 24);
     }
 
     private static Group sized(SVGPath shape, double size) {

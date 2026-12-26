@@ -15,7 +15,7 @@ java -jar .\target\findme.jar
 
 也可以执行 `java -jar .\target\findme.jar desktop`。第一次构建需要联网，依赖齐全后可以用 `.\mvnw.cmd -o clean verify`。在 Windows 上重新构建前请先关闭正在使用这个 JAR 的窗口。单 JAR 从类路径加载 JavaFX，本机控制台会提示 `unnamed module`，JDK 25 还可能提示图形库使用 `sun.misc.Unsafe`。本轮已验证这两条提示不影响窗口运行。
 
-1. 在[首页](docs/screenshots/home-2.6.png)将鼠标移到气泡上，或按 Tab 查看名称。第 3 个进入文件查找。右下角可切换预设照片或临时使用选定的 JPG、PNG。FindMe 不保存个人壁纸路径，不把图片加入检索库。
+1. 在[首页](docs/screenshots/home-2.6.png)把鼠标移到气泡上，或按 Tab 让气泡放大并显示名称，相邻入口会向两侧让开。点击第 3 个气泡展开文件查找页。悬停右下角的图片按钮可展开“更换背景”，点击后切换预设照片或临时使用选定的 JPG、PNG。FindMe 不保存个人壁纸路径，不把图片加入检索库。
 2. [文件查找](docs/screenshots/search-2.6.png)首次打开时在后台生成 7 份 TXT、DOCX 和 PDF 样例，并建立 SQLite 记录和 Lucene 索引。默认按正文查“线程池”，命中 5 份文件。右侧展示所选文件的命中段落，暂不渲染原文版式和图片。
 3. 将关键词改为“线程池 复用”，只有定稿第 2 段命中。切到“文件名”查“实验报告”，初稿、定稿、归档各一份，其中归档只允许查询属性。清空输入框可列出全部样例。选择“全部”时合并文件名和正文的匹配结果。
 4. 点击“筛选”叠加位置、类型、修改时间和大小条件。近 7 天含今天，按本机日历计算，大小分界为 1,048,576 字节。点击“最新修改”切换排序。Ctrl+F 选中查询文字，左上角 FindMe 返回首页。正常退出时清理本轮临时文件、数据库和索引。
@@ -225,6 +225,7 @@ Get-Content -LiteralPath .\logs\findme.log -Encoding UTF8 -Tail 20
 | [FindMeDesktop.java](src/main/java/org/findme/desktop/FindMeDesktop.java) 与 [界面样式](src/main/resources/org/findme/desktop/findme.css) | 窗口、首页和文件查找页的入口及外观 |
 | [SearchPage.java](src/main/java/org/findme/desktop/SearchPage.java) 与 [DemoLibrary.java](src/main/java/org/findme/desktop/DemoLibrary.java) | 后台查询、样例生成和按文件汇总段落 |
 | [DemoLibraryTest.java](src/test/java/org/findme/desktop/DemoLibraryTest.java) | 验证不同范围的匹配、筛选、正文权限和临时目录清理 |
+| [BubbleMotion.java](src/main/java/org/findme/desktop/BubbleMotion.java) 与 [BubbleMotionTest.java](src/test/java/org/findme/desktop/BubbleMotionTest.java) | 气泡受力和回弹，验证连续切换及不同帧率下的位置 |
 | `target/` | 存放构建产物和测试报告，执行 `clean` 时重建 |
 | `docs/` | 保存[开发记录](docs/开发记录.md)和 [AI 使用记录](docs/AI使用记录.md) |
 

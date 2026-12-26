@@ -24,6 +24,7 @@ import java.util.concurrent.Executors;
 final class SearchPage extends StackPane implements AutoCloseable {
     private static final Logger LOG = LoggerFactory.getLogger(SearchPage.class);
     private final TextField query = new TextField("线程池");
+    private final VBox content = new VBox();
     private final ComboBox<String> scope = new ComboBox<>();
     private final SearchFilters filters = new SearchFilters();
     private final SearchResults results = new SearchResults();
@@ -42,7 +43,8 @@ final class SearchPage extends StackPane implements AutoCloseable {
         var header = frame.header(home, bar);
         header.setMinHeight(USE_PREF_SIZE);
         results.setMinHeight(0);
-        getChildren().add(new VBox(header, results));
+        content.getChildren().addAll(header, results);
+        getChildren().add(content);
         VBox.setVgrow(results, Priority.ALWAYS);
         filters.attach(this, bar, this::schedule);
         setOnKeyPressed(event -> {
@@ -60,6 +62,10 @@ final class SearchPage extends StackPane implements AutoCloseable {
     void focusInput() {
         query.requestFocus();
         query.selectAll();
+    }
+
+    void setControlsOpacity(double opacity) {
+        content.setOpacity(opacity);
     }
 
     private HBox searchBar() {
