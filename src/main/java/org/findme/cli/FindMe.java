@@ -1,5 +1,6 @@
 package org.findme.cli;
 
+import org.findme.desktop.FindMeDesktop;
 import org.findme.storage.DatabaseCheck;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -17,10 +18,15 @@ public final class FindMe {
     private static final Path CHECK_DB = Path.of("data", "self-check.db");
 
     public static void main(String[] args) {
+        if (args.length == 0 || (args.length == 1 && "desktop".equals(args[0]))) {
+            VECTOR_LOG.setLevel(java.util.logging.Level.SEVERE);
+            FindMeDesktop.launchDesktop();
+            return;
+        }
         boolean searchDemo = args.length > 0 && args.length <= 2 && "search-demo".equals(args[0]);
         if (!searchDemo && (args.length != 1 || !("check".equals(args[0]) || "scan-demo".equals(args[0])))) {
-            LOG.warn("命令格式错误，期望 check、scan-demo 或 search-demo");
-            System.out.println("{\"error\":\"usage: java -jar target/findme.jar check|scan-demo|search-demo [keywords]\"}");
+            LOG.warn("命令格式错误，期望 desktop、check、scan-demo 或 search-demo");
+            System.out.println("{\"error\":\"usage: java -jar target/findme.jar desktop|check|scan-demo|search-demo [keywords]\"}");
             System.exit(2);
         }
 

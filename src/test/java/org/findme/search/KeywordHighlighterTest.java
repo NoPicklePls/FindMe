@@ -1,11 +1,36 @@
 package org.findme.search;
 
+import org.findme.search.KeywordHighlighter.Segment;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 import static org.findme.search.KeywordHighlighter.highlight;
+import static org.findme.search.KeywordHighlighter.segments;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class KeywordHighlighterTest {
+    @Test
+    void returnsPlainTextForDesktopWithoutHtmlEscapes() {
+        assertEquals(List.of(new Segment("<", false), new Segment("Java", true),
+                        new Segment("> & ", false), new Segment("📄", true)),
+                segments("<Java> & 📄", "java 📄"));
+    }
+
+    @Test
+    void mergesOverlappingAndAdjacentMatchesIntoOneSegment() {
+        assertEquals(List.of(new Segment("b", false), new Segment("anana线程池", true),
+                        new Segment("！", false)),
+                segments("banana线程池！", "ana 线程 程池"));
+    }
+
+    @Test
+    void skipsEmptySegmentsAndKeepsUnmatchedTextWhole() {
+        assertEquals(List.of(), segments("", "java"));
+        assertEquals(List.of(new Segment("Java", false)), segments("Java", " \t　"));
+        assertEquals(List.of(new Segment("Java", false)), segments("Java", "线程池"));
+    }
+
     @Test
     void preservesOriginalCaseAndMarksEveryOccurrence() {
         assertEquals("<mark>Java</mark> 与 <mark>JAVA</mark> 的<mark>线程池</mark>",

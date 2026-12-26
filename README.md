@@ -1,8 +1,28 @@
 # FindMe
 
-FindMe 是一个 Windows 本地文档助手。现已支持文件名检索、属性筛选和离线正文检索。计划中的 JavaFX 桌面窗口将与命令行共用 Java 业务代码。
+FindMe 是一个 Windows 本地文档助手。JavaFX 桌面窗口和命令行共用文件名检索、属性筛选和离线正文检索代码。
 
-**当前做到 2.5　命中段落和关键词高亮。** 只使用自建测试目录，尚未开放用户目录扫描入口。
+**当前做到 2.6　桌面首页与文件查找。** 检索只使用程序创建的临时样例，尚未开放个人目录扫描入口。
+
+## 运行桌面窗口
+
+在项目根目录的 PowerShell 中运行以下命令。本机用 Windows 11、JDK 25 编译为 Java 21，Maven 会自动获取 JavaFX 21.0.13 的 Windows 运行库。已有本轮 JAR 时直接执行第二行。
+
+```powershell
+.\mvnw.cmd clean verify
+java -jar .\target\findme.jar
+```
+
+也可以执行 `java -jar .\target\findme.jar desktop`。第一次构建需要联网，依赖齐全后可以用 `.\mvnw.cmd -o clean verify`。在 Windows 上重新构建前请先关闭正在使用这个 JAR 的窗口。单 JAR 从类路径加载 JavaFX，本机控制台会提示 `unnamed module`，JDK 25 还可能提示图形库使用 `sun.misc.Unsafe`。本轮已验证这两条提示不影响窗口运行。
+
+1. 在[首页](docs/screenshots/home-2.6.png)将鼠标移到气泡上，或按 Tab 查看名称。第 3 个进入文件查找。右下角可切换预设照片或临时使用选定的 JPG、PNG。FindMe 不保存个人壁纸路径，不把图片加入检索库。
+2. [文件查找](docs/screenshots/search-2.6.png)首次打开时在后台生成 7 份 TXT、DOCX 和 PDF 样例，并建立 SQLite 记录和 Lucene 索引。默认按正文查“线程池”，命中 5 份文件。右侧展示所选文件的命中段落，暂不渲染原文版式和图片。
+3. 将关键词改为“线程池 复用”，只有定稿第 2 段命中。切到“文件名”查“实验报告”，初稿、定稿、归档各一份，其中归档只允许查询属性。清空输入框可列出全部样例。选择“全部”时合并文件名和正文的匹配结果。
+4. 点击“筛选”叠加位置、类型、修改时间和大小条件。近 7 天含今天，按本机日历计算，大小分界为 1,048,576 字节。点击“最新修改”切换排序。Ctrl+F 选中查询文字，左上角 FindMe 返回首页。正常退出时清理本轮临时文件、数据库和索引。
+
+首页 AI 输入框仅作交互演示，不发送、保存或执行任务。复原快照、建立快照和文件管理只保留入口。
+
+内置照片按 [Unsplash 许可](https://unsplash.com/license)使用，分别为 Aditya Chinchure 的[山间静湖](https://unsplash.com/photos/m7CZ2o_3YQA)和 Spencer DeMera 的[远山草坡](https://unsplash.com/photos/6A75BzBaMWU)。
 
 ## 演示同名报告的正文检索
 
@@ -174,7 +194,7 @@ Get-Content -LiteralPath .\logs\findme.log -Encoding UTF8 -Tail 20
 |---|---|---|
 | 0 | 自检或演示通过 | 对照上面的预期输出 |
 | 1 | 自检或演示失败 | 在日志中找最近的 `ERROR` 和异常原因，再找首个含 `org.findme` 的堆栈行，用文件名和行号定位 |
-| 2 | 命令或参数不对 | `check`、`scan-demo` 不带参数。`search-demo` 可带一个不超过 256 个字符的查询字符串 |
+| 2 | 命令或参数不对 | `desktop`、`check`、`scan-demo` 不带参数。`search-demo` 可带一个不超过 256 个字符的查询字符串 |
 
 在 Java 命令后立即输入 `$LASTEXITCODE` 可以看到退出码。打包后可以离线运行 JAR。仅运行测试可用 `.\mvnw.cmd test`。
 
@@ -182,7 +202,7 @@ Get-Content -LiteralPath .\logs\findme.log -Encoding UTF8 -Tail 20
 
 用 IntelliJ IDEA 打开项目根目录，按 Maven 项目导入。单文件读取的入口见上方的 `FileMetadataReader.read`。数据库自检涉及以下两个文件。
 
-1. [FindMe.java](src/main/java/org/findme/cli/FindMe.java) 的 `main` 接收命令，按参数执行自检、扫描演示或检索演示。
+1. [FindMe.java](src/main/java/org/findme/cli/FindMe.java) 的 `main` 接收命令，按参数打开桌面窗口、执行自检、扫描演示或检索演示。
 2. [DatabaseCheck.java](src/main/java/org/findme/storage/DatabaseCheck.java) 的 `check` 接收数据库路径。它准备一张表，尝试插入编号 1 的样例，再读回比较。若编号 1 已经存在，插入会跳过，这样才能发现旧值被改过。
 
 | 位置 | 作用 |
@@ -202,6 +222,9 @@ Get-Content -LiteralPath .\logs\findme.log -Encoding UTF8 -Tail 20
 | [DocumentSearchTest.java](src/test/java/org/findme/search/DocumentSearchTest.java) | 验证 PDF、DOCX、损坏文件与重开数据库后的高亮 |
 | [KeywordHighlighterTest.java](src/test/java/org/findme/search/KeywordHighlighterTest.java) | 验证跨词交叠、重复出现、表情符号和 HTML 转义 |
 | [SearchDemoTest.java](src/test/java/org/findme/cli/SearchDemoTest.java) | 验证授权范围和同名报告的命中段落 |
+| [FindMeDesktop.java](src/main/java/org/findme/desktop/FindMeDesktop.java) 与 [界面样式](src/main/resources/org/findme/desktop/findme.css) | 窗口、首页和文件查找页的入口及外观 |
+| [SearchPage.java](src/main/java/org/findme/desktop/SearchPage.java) 与 [DemoLibrary.java](src/main/java/org/findme/desktop/DemoLibrary.java) | 后台查询、样例生成和按文件汇总段落 |
+| [DemoLibraryTest.java](src/test/java/org/findme/desktop/DemoLibraryTest.java) | 验证不同范围的匹配、筛选、正文权限和临时目录清理 |
 | `target/` | 存放构建产物和测试报告，执行 `clean` 时重建 |
 | `docs/` | 保存[开发记录](docs/开发记录.md)和 [AI 使用记录](docs/AI使用记录.md) |
 

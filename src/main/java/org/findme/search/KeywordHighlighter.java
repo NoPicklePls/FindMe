@@ -1,13 +1,19 @@
 package org.findme.search;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
-/** 先在原文中定位命中，再输出只含可信 mark 标签的 HTML 片段。 */
-final class KeywordHighlighter {
+/** 桌面和命令行共用命中范围，只有输出 HTML 时才转义。 */
+public final class KeywordHighlighter {
+    public record Segment(String text, boolean highlighted) {
+    }
+
     private KeywordHighlighter() {
     }
 
-    static String highlight(String text, String query) {
+    /** 按原文顺序分段，相邻或交叠的命中合并。空原文返回空列表。 */
+    public static List<Segment> segments(String text, String query) {
         boolean[] marked = new boolean[text.length()];
         for (String term : Keywords.split(query)) {
             var matcher = Keywords.literal(term).matcher(text);
@@ -19,13 +25,35 @@ final class KeywordHighlighter {
             }
         }
 
-        StringBuilder html = new StringBuilder();
-        boolean inside = false;
-        for (int i = 0; i < text.length(); i++) {
-            if (marked[i] != inside) {
-                inside = marked[i];
-                html.append(inside ? "<mark>" : "</mark>");
+        var result = new ArrayList<Segment>();
+        int start = 0;
+        while (start < text.length()) {
+            int end = start + 1;
+            while (end < text.length() && marked[end] == marked[start]) {
+                end++;
             }
+            result.add(new Segment(text.substring(start, end), marked[start]));
+            start = end;
+        }
+        return List.copyOf(result);
+    }
+
+    static String highlight(String text, String query) {
+        StringBuilder html = new StringBuilder();
+        for (Segment segment : segments(text, query)) {
+            if (segment.highlighted()) {
+                html.append("<mark>");
+            }
+            appendEscaped(html, segment.text());
+            if (segment.highlighted()) {
+                html.append("</mark>");
+            }
+        }
+        return html.toString();
+    }
+
+    private static void appendEscaped(StringBuilder html, String text) {
+        for (int i = 0; i < text.length(); i++) {
             switch (text.charAt(i)) {
                 case '&' -> html.append("&amp;");
                 case '<' -> html.append("&lt;");
@@ -35,9 +63,5 @@ final class KeywordHighlighter {
                 default -> html.append(text.charAt(i));
             }
         }
-        if (inside) {
-            html.append("</mark>");
-        }
-        return html.toString();
     }
 }
