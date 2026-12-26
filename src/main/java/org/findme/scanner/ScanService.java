@@ -7,6 +7,8 @@ import org.findme.model.ScanResult;
 import org.findme.storage.ScanRepository;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.SQLException;
 import java.util.HashMap;
 import java.util.List;
@@ -16,6 +18,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.FutureTask;
+import java.util.function.IntConsumer;
 
 /** 管理来源和后台扫描。每个来源同时最多有一个任务。 */
 public final class ScanService implements AutoCloseable {
@@ -28,23 +31,44 @@ public final class ScanService implements AutoCloseable {
         ScanResult scan(ScanSource source) throws IOException;
     }
 
+    @FunctionalInterface
+    private interface ProgressScanner {
+        ScanResult scan(ScanSource source, IntConsumer progress) throws IOException;
+    }
+
     private final ScanRepository repository;
-    private final Scanner scanner;
+    private final ProgressScanner scanner;
     private final ExecutorService workers = Executors.newFixedThreadPool(2);
     private final Map<Long, Job> jobs = new HashMap<>();
 
     public ScanService(ScanRepository repository) {
-        this(repository, DirectoryScanner::scan);
+        this.repository = repository;
+        this.scanner = DirectoryScanner::scan;
     }
 
     // 测试可在扫描和写入之间暂停任务，稳定复现撤销时序。
     ScanService(ScanRepository repository, Scanner scanner) {
         this.repository = repository;
-        this.scanner = scanner;
+        this.scanner = (source, progress) -> scanner.scan(source);
     }
 
     public synchronized long saveSource(ScanSource source) throws SQLException {
-        long id = repository.saveSource(source);
+        return cancelObsolete(repository.saveSource(source));
+    }
+
+    public synchronized long saveProfile(long id, String name, ScanSource config, boolean paused) throws SQLException {
+        return cancelObsolete(repository.saveProfile(id, name, config, paused));
+    }
+
+    /** 添加与检查在线状态时复用遍历器的链接检查，不进入任何子目录。 */
+    public static void checkRoot(Path root) throws IOException {
+        FileMetadataReader.checkDirectoryChain(root);
+        if (!root.equals(root.toRealPath()) || !Files.isReadable(root)) {
+            throw new IOException("请选择可读取的原始目录");
+        }
+    }
+
+    private long cancelObsolete(long id) throws SQLException {
         if (!jobs.isEmpty()) {
             var active = repository.sources().keySet();
             for (long previous : List.copyOf(jobs.keySet())) {
@@ -56,7 +80,11 @@ public final class ScanService implements AutoCloseable {
         return id;
     }
 
-    public synchronized Future<Summary> refresh(long id) throws SQLException {
+    public Future<Summary> refresh(long id) throws SQLException {
+        return refresh(id, count -> {});
+    }
+
+    public synchronized Future<Summary> refresh(long id, IntConsumer progress) throws SQLException {
         ScanSource source = repository.sources().get(id);
         if (source == null || source.level() == AccessLevel.NONE) {
             throw new IllegalArgumentException("来源不存在或已停用");
@@ -65,7 +93,7 @@ public final class ScanService implements AutoCloseable {
         if (previous != null && !previous.task.isDone()) {
             return previous.task;
         }
-        Job job = new Job(id, source);
+        Job job = new Job(id, source, progress);
         workers.execute(job.task);
         jobs.put(id, job);
         return job.task;
@@ -74,12 +102,12 @@ public final class ScanService implements AutoCloseable {
     private final class Job {
         private final FutureTask<Summary> task;
 
-        Job(long id, ScanSource source) {
-            task = new FutureTask<>(() -> run(id, source));
+        Job(long id, ScanSource source, IntConsumer progress) {
+            task = new FutureTask<>(() -> run(id, source, progress));
         }
 
-        private Summary run(long id, ScanSource source) throws IOException, SQLException {
-            ScanResult result = scanner.scan(source);
+        private Summary run(long id, ScanSource source, IntConsumer progress) throws IOException, SQLException {
+            ScanResult result = scanner.scan(source, progress);
             // 扫描可以并行，核对任务与写入期间不能切换到另一个任务。
             synchronized (ScanService.this) {
                 if (jobs.get(id) != this || task.isCancelled()) {

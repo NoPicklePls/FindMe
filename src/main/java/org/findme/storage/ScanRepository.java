@@ -41,6 +41,14 @@ public final class ScanRepository {
                     )
                     """);
             sql.executeUpdate("""
+                    CREATE TABLE IF NOT EXISTS source_profiles (
+                        source_id INTEGER PRIMARY KEY REFERENCES sources(id) ON DELETE CASCADE,
+                        name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+                        configured_level TEXT NOT NULL,
+                        updated_at TEXT
+                    )
+                    """);
+            sql.executeUpdate("""
                     CREATE TABLE IF NOT EXISTS source_rules (
                         source_id INTEGER NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
                         path TEXT NOT NULL,
@@ -135,49 +143,127 @@ public final class ScanRepository {
                 levels, exclusions, row.getBoolean("skip_defaults"));
     }
 
+    /** 暂停时 sources 中的实际权限为 NONE，单独保留恢复时要使用的权限。 */
+    public record Profile(long id, String name, ScanSource config, boolean paused, int count, Instant updated) {
+    }
+
+    public List<Profile> profiles() throws SQLException {
+        var profiles = new ArrayList<Profile>();
+        try (var connection = open(); var query = connection.createStatement();
+             var rows = query.executeQuery("""
+                     SELECT s.*, p.name, p.configured_level, p.updated_at,
+                            (SELECT COUNT(*) FROM indexed_files f WHERE f.source_id = s.id) AS file_count
+                     FROM source_profiles p JOIN sources s ON p.source_id = s.id ORDER BY s.id
+                     """)) {
+            while (rows.next()) {
+                var source = readSource(connection, rows);
+                var config = withLevel(source, AccessLevel.valueOf(rows.getString("configured_level")));
+                String updated = rows.getString("updated_at");
+                profiles.add(new Profile(rows.getLong("id"), rows.getString("name"), config,
+                        source.level() == AccessLevel.NONE, rows.getInt("file_count"),
+                        updated == null ? null : Instant.parse(updated)));
+            }
+        }
+        return List.copyOf(profiles);
+    }
+
+    private static ScanSource withLevel(ScanSource source, AccessLevel level) {
+        return new ScanSource(source.root(), level, source.directoryLevels(),
+                source.exclusions(), source.skipDefaultDirectories());
+    }
+
+    /** 配置与授权在同一事务提交。id 为 0 表示新增，不可借新增覆盖同一目录的旧权限。 */
+    public long saveProfile(long id, String name, ScanSource config, boolean paused) throws SQLException {
+        return transaction((connection, obsolete) -> {
+            if (id != 0) {
+                var existing = findSource(connection, id);
+                if (existing == null || !config.root().equals(existing.root())) {
+                    throw new IllegalArgumentException("来源已变更，请重新选择");
+                }
+            }
+            try (var sql = connection.createStatement();
+                 var rows = sql.executeQuery("SELECT source_id, name FROM source_profiles")) {
+                while (rows.next()) {
+                    if (id != rows.getLong("source_id") && name.equalsIgnoreCase(rows.getString("name"))) {
+                        throw new IllegalArgumentException("来源名称已使用，请更换名称");
+                    }
+                }
+            }
+            var effective = paused ? withLevel(config, AccessLevel.NONE) : config;
+            long saved = saveSource(connection, obsolete, effective, id == 0);
+            try (var query = connection.prepareStatement("""
+                    INSERT INTO source_profiles(source_id, name, configured_level) VALUES (?, ?, ?)
+                    ON CONFLICT(source_id) DO UPDATE SET name=excluded.name, configured_level=excluded.configured_level
+                    """)) {
+                query.setLong(1, saved);
+                query.setString(2, name);
+                query.setString(3, config.level().name());
+                query.executeUpdate();
+            }
+            return saved;
+        });
+    }
+
+    /** 刷新开始时清空时间。扫描和正文索引完整结束后才重新设置。 */
+    public boolean markUpdated(long id, Instant updated) throws SQLException {
+        return transaction((connection, obsolete) -> {
+            try (var query = connection.prepareStatement("UPDATE source_profiles SET updated_at=? WHERE source_id=?")) {
+                query.setString(1, updated == null ? null : updated.toString());
+                query.setLong(2, id);
+                return query.executeUpdate() == 1;
+            }
+        });
+    }
+
     /** 相同配置沿用原编号。授权有变则换新编号，旧扫描任务不能写回新配置。 */
     public long saveSource(ScanSource source) throws SQLException {
-        return transaction((connection, obsolete) -> {
-            for (var entry : readSources(connection).entrySet()) {
-                ScanSource previous = entry.getValue();
-                if (previous.equals(source)) {
-                    return entry.getKey();
-                }
-                if (source.root().equals(previous.root())) {
-                    deleteSource(connection, entry.getKey(), obsolete);
-                } else if (source.root().startsWith(previous.root()) || previous.root().startsWith(source.root())) {
-                    throw new IllegalArgumentException("来源不能相互包含，请在已有来源中设置子目录权限");
-                }
-            }
+        return transaction((connection, obsolete) -> saveSource(connection, obsolete, source, false));
+    }
 
-            long id;
-            try (var insert = connection.prepareStatement(
-                    "INSERT INTO sources(root, level, skip_defaults) VALUES (?, ?, ?) RETURNING id")) {
-                insert.setString(1, source.root().toString());
-                insert.setString(2, source.level().name());
-                insert.setBoolean(3, source.skipDefaultDirectories());
-                try (var row = insert.executeQuery()) {
-                    row.next();
-                    id = row.getLong(1);
-                }
+    private long saveSource(Connection connection, List<Path> obsolete, ScanSource source, boolean adding)
+            throws SQLException {
+        for (var entry : readSources(connection).entrySet()) {
+            ScanSource previous = entry.getValue();
+            if (adding && source.root().equals(previous.root())) {
+                throw new IllegalArgumentException("此文件夹已添加");
             }
-            try (var rule = connection.prepareStatement(
-                    "INSERT INTO source_rules(source_id, path, level) VALUES (?, ?, ?)")) {
-                rule.setLong(1, id);
-                for (var entry : source.directoryLevels().entrySet()) {
-                    rule.setString(2, entry.getKey().toString());
-                    rule.setString(3, entry.getValue().name());
-                    rule.addBatch();
-                }
-                for (Path path : source.exclusions()) {
-                    rule.setString(2, path.toString());
-                    rule.setString(3, AccessLevel.NONE.name());
-                    rule.addBatch();
-                }
-                rule.executeBatch();
+            if (previous.equals(source)) {
+                return entry.getKey();
             }
-            return id;
-        });
+            if (source.root().equals(previous.root())) {
+                deleteSource(connection, entry.getKey(), obsolete);
+            } else if (source.root().startsWith(previous.root()) || previous.root().startsWith(source.root())) {
+                throw new IllegalArgumentException("来源不能相互包含，请在已有来源中设置子目录权限");
+            }
+        }
+
+        long id;
+        try (var insert = connection.prepareStatement(
+                "INSERT INTO sources(root, level, skip_defaults) VALUES (?, ?, ?) RETURNING id")) {
+            insert.setString(1, source.root().toString());
+            insert.setString(2, source.level().name());
+            insert.setBoolean(3, source.skipDefaultDirectories());
+            try (var row = insert.executeQuery()) {
+                row.next();
+                id = row.getLong(1);
+            }
+        }
+        try (var rule = connection.prepareStatement(
+                "INSERT INTO source_rules(source_id, path, level) VALUES (?, ?, ?)")) {
+            rule.setLong(1, id);
+            for (var entry : source.directoryLevels().entrySet()) {
+                rule.setString(2, entry.getKey().toString());
+                rule.setString(3, entry.getValue().name());
+                rule.addBatch();
+            }
+            for (Path path : source.exclusions()) {
+                rule.setString(2, path.toString());
+                rule.setString(3, AccessLevel.NONE.name());
+                rule.addBatch();
+            }
+            rule.executeBatch();
+        }
+        return id;
     }
 
     private boolean deleteSource(Connection connection, long id, List<Path> obsolete) throws SQLException {

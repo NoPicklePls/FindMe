@@ -1,0 +1,42 @@
+.source-form { -fx-font-size: 14px; }
+.source-form .form-title { -fx-font-size: 20px; -fx-font-weight: bold; -fx-padding: 0 0 10 0; }
+.source-form .form-heading { -fx-font-size: 13px; -fx-font-weight: bold; }
+.source-form .form-path { -fx-text-fill: #4f5f74; -fx-font-size: 13px; -fx-graphic-text-gap: 7; }
+.source-form .form-rule, .source-form .form-note { -fx-text-fill: #667286; -fx-font-size: 12px; }
+.source-form .form-note { -fx-line-spacing: 3; }
+.source-form .scroll-pane .scroll-bar { -fx-background-color: transparent; -fx-pref-width: 10; }
+.source-form .scroll-pane .scroll-bar .thumb { -fx-background-color: #cad1dd; -fx-background-radius: 16; -fx-background-insets: 2; }
+.source-form .text-field, .source-form .combo-box {
+    -fx-font-size: 13px;
+    -fx-background-color: #f4f6f9;
+    -fx-background-radius: 11;
+    -fx-border-color: #e5e9f0;
+    -fx-border-radius: 11;
+    -fx-pref-height: 35;
+}
+.source-form .text-field { -fx-padding: 6 11; }
+.source-form .text-field:focused, .source-form .combo-box:focused { -fx-border-color: #94b5eb; }
+.source-form .radio-button, .source-form .check-box { -fx-text-fill: #2d3643; -fx-label-padding: 0 0 0 8; }
+.source-form .radio-button .radio, .source-form .check-box .box {
+    -fx-background-color: white; -fx-border-color: #bec9d8; -fx-background-insets: 0;
+}
+.source-form .radio-button .radio { -fx-background-radius: 50%; -fx-border-radius: 50%; -fx-padding: 4; }
+.source-form .check-box .box { -fx-background-radius: 5; -fx-border-radius: 5; }
+.source-form .radio-button:selected .radio, .source-form .check-box:selected .box {
+    -fx-background-color: #2468ce; -fx-border-color: #2468ce;
+}
+.source-form .radio-button:selected .dot, .source-form .check-box:selected .mark {
+    -fx-background-color: white; -fx-background-insets: 0;
+}
+.source-form .radio-button:focus-visible .radio, .source-form .check-box:focus-visible .box {
+    -fx-effect: dropshadow(gaussian, #6aa7f6, 5, 0.2, 0, 0);
+}
+.source-form .button { -fx-min-height: 35; -fx-min-width: 54; -fx-padding: 4 10; -fx-font-size: 13px; }
+.source-form .button:hover { -fx-background-color: #edf2f9; }
+.source-form .form-link { -fx-text-fill: #195ebe; -fx-background-color: #edf4fe; }
+.source-form .form-link .glyph { -fx-stroke: #195ebe; -fx-stroke-width: 2; }
+.source-form .form-actions { -fx-padding: 12 0 0 0; }
+.source-form .form-actions .button { -fx-min-width: 70; -fx-padding: 7 16; -fx-background-radius: 22; }
+.source-form .form-primary { -fx-background-color: #2468ce; -fx-text-fill: white; }
+.source-form .form-primary:hover { -fx-background-color: #1559bb; }
+.source-form .form-error { -fx-text-fill: #b53f34; -fx-font-size: 12px; }

@@ -12,6 +12,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.shape.Rectangle;
 import javafx.stage.Stage;
+import javafx.stage.WindowEvent;
 
 /** 透明窗口没有系统标题栏。两个页面共用窗口按钮、移动和边缘缩放逻辑。 */
 final class WindowFrame extends StackPane {
@@ -58,7 +59,8 @@ final class WindowFrame extends StackPane {
         minimize.setOnAction(e -> stage.setIconified(true));
         maximize.setOnAction(e -> stage.setMaximized(true));
         restore.setOnAction(e -> stage.setMaximized(false));
-        close.setOnAction(e -> stage.close());
+        // 自绘关闭按钮与系统 Alt+F4 共用同一个关闭请求。
+        close.setOnAction(e -> stage.fireEvent(new WindowEvent(stage, WindowEvent.WINDOW_CLOSE_REQUEST)));
         close.getStyleClass().add("window-close");
         maximize.visibleProperty().bind(stage.maximizedProperty().not());
         restore.visibleProperty().bind(stage.maximizedProperty());

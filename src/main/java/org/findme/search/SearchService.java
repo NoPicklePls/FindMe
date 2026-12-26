@@ -9,6 +9,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.function.Predicate;
 
@@ -18,9 +19,17 @@ public final class SearchService {
             Comparator.comparing(FileMetadata::lastModifiedTime).reversed()
                     .thenComparing(FileMetadata::path);
     private final ScanRepository repository;
+    private final Set<Long> allowedSources;
 
     public SearchService(ScanRepository repository) {
         this.repository = repository;
+        allowedSources = null;
+    }
+
+    /** 桌面端先排除离线、暂停和未选中的来源。空集合表示本轮没有可查的来源。 */
+    public SearchService(ScanRepository repository, Set<Long> allowedSources) {
+        this.repository = repository;
+        this.allowedSources = Set.copyOf(allowedSources);
     }
 
     public List<FileMetadata> byName(String query) throws SQLException {
@@ -32,6 +41,7 @@ public final class SearchService {
         var versions = repository.versions();
         var matches = new HashMap<Long, List<FileMetadata>>();
         for (long id : versions.keySet()) {
+            if (allowedSources != null && !allowedSources.contains(id)) continue;
             matches.put(id, repository.files(id).stream().filter(matchesFile).toList());
         }
         return currentResults(versions, matches, ORDER);
@@ -55,6 +65,9 @@ public final class SearchService {
 
     /** 只为已完成扫描的来源建立正文索引，调用方可以独立决定何时重建。 */
     public IndexReport rebuild(long id) throws IOException, SQLException {
+        if (allowedSources != null && !allowedSources.contains(id)) {
+            throw new IllegalArgumentException("来源未选中");
+        }
         var snapshot = repository.snapshot(id)
                 .orElseThrow(() -> new IllegalArgumentException("来源未扫描或授权已失效"));
         try {
@@ -90,6 +103,7 @@ public final class SearchService {
         var hits = new HashMap<Long, List<ParagraphHit>>();
         for (var entry : repository.sources().entrySet()) {
             long id = entry.getKey();
+            if (allowedSources != null && !allowedSources.contains(id)) continue;
             var source = entry.getValue();
             var snapshot = repository.snapshot(id);
             if (snapshot.isEmpty()) {

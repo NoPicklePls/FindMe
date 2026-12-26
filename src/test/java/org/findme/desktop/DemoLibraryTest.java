@@ -11,9 +11,9 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Set;
 
-import static org.findme.desktop.DemoLibrary.Scope.ALL;
-import static org.findme.desktop.DemoLibrary.Scope.CONTENT;
-import static org.findme.desktop.DemoLibrary.Scope.NAME;
+import static org.findme.desktop.LibrarySearch.Scope.ALL;
+import static org.findme.desktop.LibrarySearch.Scope.CONTENT;
+import static org.findme.desktop.LibrarySearch.Scope.NAME;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -23,7 +23,7 @@ class DemoLibraryTest {
         try (var library = DemoLibrary.open()) {
             var names = library.search("实验报告", NAME, SearchFilter.ALL, "");
             assertEquals(List.of("课程资料/定稿", "课程资料/初稿", "课程资料/归档"),
-                    names.stream().map(DemoLibrary.Result::folder).toList());
+                    names.stream().map(LibrarySearch.Result::folder).toList());
             assertTrue(names.stream().allMatch(result -> result.hits().isEmpty()));
             assertTrue(library.search("仅授权", ALL, SearchFilter.ALL, "").isEmpty());
             assertTrue(library.search("", NAME, SearchFilter.ALL, "../课程资料").isEmpty());
@@ -39,7 +39,7 @@ class DemoLibraryTest {
         try (var library = DemoLibrary.open()) {
             var rows = library.search("线程池", CONTENT, SearchFilter.ALL, "");
             assertEquals(List.of("课程资料", "课程资料/定稿", "我的笔记", "课程资料/初稿", "参考文献"),
-                    rows.stream().map(DemoLibrary.Result::folder).toList());
+                    rows.stream().map(LibrarySearch.Result::folder).toList());
             assertEquals("docx", rows.getFirst().file().extension());
             assertEquals(List.of(2, 4, 5),
                     rows.getFirst().hits().stream().map(ParagraphHit::number).toList());
@@ -57,7 +57,7 @@ class DemoLibraryTest {
                     Instant.now().minus(7, ChronoUnit.DAYS), null);
             var recent = library.search("线程池", CONTENT, lastWeek, "");
             assertEquals(List.of("课程资料/定稿", "我的笔记", "课程资料/初稿"),
-                    recent.stream().map(DemoLibrary.Result::folder).toList());
+                    recent.stream().map(LibrarySearch.Result::folder).toList());
             assertEquals(2, library.search("线程池", CONTENT, lastWeek, "课程资料").size());
             var large = new SearchFilter(Set.of(), 1024 * 1024, Long.MAX_VALUE, null, null);
             assertTrue(library.search("", ALL, large, "").isEmpty());

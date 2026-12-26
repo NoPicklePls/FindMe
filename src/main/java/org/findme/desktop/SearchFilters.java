@@ -17,7 +17,7 @@ import java.util.Set;
 
 final class SearchFilters {
     private static final long MIB = 1024 * 1024;
-    private final ComboBox<String> folder = options("全部位置", "课程资料", "参考文献", "我的笔记");
+    private final ComboBox<String> folder = options("全部位置");
     private final ComboBox<String> type = options("不限", "PDF", "DOCX", "TXT");
     private final ComboBox<String> modified = options("不限", "今天", "近 7 天", "近 14 天");
     private final ComboBox<String> size = options("不限", "小于 1 MB", "1 MB 及以上");
@@ -25,6 +25,17 @@ final class SearchFilters {
 
     Button button() {
         return trigger;
+    }
+
+    void locations(List<String> names, boolean reset) {
+        if (reset) {
+            for (var box : List.of(folder, type, modified, size)) box.getSelectionModel().selectFirst();
+        }
+        if (folder.getItems().subList(1, folder.getItems().size()).equals(names)) return;
+        String previous = location();
+        folder.getItems().setAll("全部位置");
+        folder.getItems().addAll(names);
+        folder.getSelectionModel().select(names.indexOf(previous) + 1);
     }
 
     void attach(StackPane page, HBox bar, Runnable onChange) {
@@ -53,7 +64,7 @@ final class SearchFilters {
     }
 
     String location() {
-        return index(folder) == 0 ? "" : folder.getValue();
+        return index(folder) <= 0 ? "" : folder.getValue();
     }
 
     SearchFilter filter() {

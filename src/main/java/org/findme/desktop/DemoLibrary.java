@@ -7,9 +7,9 @@ import org.apache.pdfbox.pdmodel.font.PDType0Font;
 import org.apache.poi.xwpf.usermodel.XWPFDocument;
 import org.findme.access.AccessLevel;
 import org.findme.access.ScanSource;
-import org.findme.model.FileMetadata;
+import org.findme.desktop.LibrarySearch.Result;
+import org.findme.desktop.LibrarySearch.Scope;
 import org.findme.scanner.ScanService;
-import org.findme.search.ParagraphHit;
 import org.findme.search.SearchFilter;
 import org.findme.search.SearchService;
 import org.findme.storage.ScanRepository;
@@ -22,8 +22,6 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -31,14 +29,6 @@ import java.util.concurrent.ExecutionException;
 
 /** 一个桌面会话只索引自己生成的课程样例，不接收外部目录。 */
 final class DemoLibrary implements AutoCloseable {
-    enum Scope { CONTENT, NAME, ALL }
-
-    record Result(FileMetadata file, String folder, List<ParagraphHit> hits) {
-        Result {
-            hits = List.copyOf(hits);
-        }
-    }
-
     private final List<Path> created = new ArrayList<>();
     private final Path root;
     private final Path database;
@@ -85,30 +75,11 @@ final class DemoLibrary implements AutoCloseable {
 
     List<Result> search(String text, Scope scope, SearchFilter filter, String location)
             throws IOException, SQLException {
-        var search = new SearchService(repository);
-        // 文件记录包含完整路径。同名副本分开，文件名和多个段落同时命中也只占一行。
-        var grouped = new HashMap<FileMetadata, List<ParagraphHit>>();
-        if (text.isBlank() || scope != Scope.CONTENT) {
-            for (var file : search.byName(text, filter)) {
-                grouped.put(file, new ArrayList<>());
-            }
-        }
-        if (!text.isBlank() && scope != Scope.NAME) {
-            for (var hit : search.byContent(text, "", filter)) {
-                grouped.computeIfAbsent(hit.file(), key -> new ArrayList<>()).add(hit);
-            }
-        }
-
-        var results = new ArrayList<Result>();
-        grouped.forEach((file, hits) -> {
-            Path folder = root.relativize(file.path().getParent());
-            if (location.isEmpty() || location.equals(folder.getName(0).toString())) {
-                results.add(new Result(file, folder.toString().replace('\\', '/'), hits));
-            }
+        return LibrarySearch.query(new SearchService(repository), text, scope, filter, parent -> {
+            Path folder = root.relativize(parent);
+            return location.isEmpty() || location.equals(folder.getName(0).toString())
+                    ? folder.toString().replace('\\', '/') : null;
         });
-        results.sort(Comparator.comparing((Result row) -> row.file().lastModifiedTime()).reversed()
-                .thenComparing(row -> row.file().path()));
-        return List.copyOf(results);
     }
 
     private void writeSamples() throws IOException {

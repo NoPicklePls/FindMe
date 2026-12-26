@@ -2,7 +2,7 @@
 
 FindMe 是一个 Windows 本地文档助手。JavaFX 桌面窗口和命令行共用文件名检索、属性筛选和离线正文检索代码。
 
-**当前做到 2.6　桌面首页与文件查找。** 检索只使用程序创建的临时样例，尚未开放个人目录扫描入口。
+**当前做到 2.7　文件来源管理与手动刷新。** 桌面端可搜索自己授权的文件夹，也可单独体验 7 份临时样例。默认仅索引文件信息，正文检索需单独授权。
 
 ## 运行桌面窗口
 
@@ -16,13 +16,32 @@ java -jar .\target\findme.jar
 也可以执行 `java -jar .\target\findme.jar desktop`。第一次构建需要联网，依赖齐全后可以用 `.\mvnw.cmd -o clean verify`。在 Windows 上重新构建前请先关闭正在使用这个 JAR 的窗口。单 JAR 从类路径加载 JavaFX，本机控制台会提示 `unnamed module`，JDK 25 还可能提示图形库使用 `sun.misc.Unsafe`。本轮已验证这两条提示不影响窗口运行。
 
 1. 在[首页](docs/screenshots/home-2.6.png)把鼠标移到气泡上，或按 Tab 让气泡放大并显示名称，相邻入口会向两侧让开。点击第 3 个气泡展开文件查找页。悬停右下角的图片按钮可展开“更换背景”，点击后切换预设照片或临时使用选定的 JPG、PNG。FindMe 不保存个人壁纸路径，不把图片加入检索库。
-2. [文件查找](docs/screenshots/search-2.6.png)首次打开时在后台生成 7 份 TXT、DOCX 和 PDF 样例，并建立 SQLite 记录和 Lucene 索引。默认按正文查“线程池”，命中 5 份文件。右侧展示所选文件的命中段落，暂不渲染原文版式和图片。
-3. 将关键词改为“线程池 复用”，只有定稿第 2 段命中。切到“文件名”查“实验报告”，初稿、定稿、归档各一份，其中归档只允许查询属性。清空输入框可列出全部样例。选择“全部”时合并文件名和正文的匹配结果。
-4. 点击“筛选”叠加位置、类型、修改时间和大小条件。近 7 天含今天，按本机日历计算，大小分界为 1,048,576 字节。点击“最新修改”切换排序。Ctrl+F 选中查询文字，左上角 FindMe 返回首页。正常退出时清理本轮临时文件、数据库和索引。
+2. 文件查找默认进入“我的文件库”。首次使用时点“添加文件夹”，选定目录，在[授权表单](docs/screenshots/permissions-2.7.png)确认名称和权限。取消不会建立来源。也可以直接点“体验样例库”。
+3. 选择“全部”“文件名”或“正文”并输入关键词。清空关键词可列出文件。“全部”合并文件名和正文的匹配结果。右侧显示所选文件的属性和命中段落，暂不渲染原文版式和图片。
+4. 点击“筛选”叠加位置、类型、修改时间和大小条件。个人库按来源名称筛选位置。近 7 天含今天，按本机日历计算，大小分界为 1,048,576 字节。点击“最新修改”切换排序。Ctrl+F 选中查询文字，左上角 FindMe 返回首页。
 
 首页 AI 输入框仅作交互演示，不发送、保存或执行任务。复原快照、建立快照和文件管理只保留入口。
 
 内置照片按 [Unsplash 许可](https://unsplash.com/license)使用，分别为 Aditya Chinchure 的[山间静湖](https://unsplash.com/photos/m7CZ2o_3YQA)和 Spencer DeMera 的[远山草坡](https://unsplash.com/photos/6A75BzBaMWU)。
+
+## 管理文件来源
+
+点击文件查找左下角的库名，打开[文件来源面板](docs/screenshots/sources-2.7.png)。右上角可添加来源，每个来源右侧的“•••”提供以下操作。
+
+| 操作 | 结果 |
+|---|---|
+| 立即刷新 | 重新扫描当前来源及全部未排除的子目录。文件新增、修改、改名或删除后需要手动刷新，也可点“全部刷新” |
+| 修改名称与权限 | 单独改名沿用原索引。更改权限或排除规则后清除旧记录，按新规则重新扫描启用的来源 |
+| 暂停使用、恢复使用 | 暂停时保留名称、路径与规则，清除文件记录和正文索引。恢复后重新扫描 |
+| 移除来源 | 二次确认后撤销授权并清除该来源的本地记录和索引，磁盘上的原件保留 |
+
+**授权范围**　默认“仅文件信息”，可按需改为“文件信息及正文”。展开“排除与子目录权限”可排除文件、目录或单独授权子目录。默认跳过 `.git`、`.idea`、`node_modules`、`target`。来源之间不能互相包含，也不能与本地库目录互相包含。建议先选独立的小文件夹试用。
+
+**更新状态**　首次添加后后台扫描，关闭面板可继续查询。部分文件失败时点失败项数查看本轮的路径和原因，其他成功项仍可搜索。来源暂时离线时保留上次的记录，查询跳过该来源。重新连接设备后可手动刷新。中断或部分完成的来源重启后显示“待刷新”，失败明细仅保留在当前会话。2.7 暂未启用启动时自动更新和实时监听。
+
+**保存和退出**　请从同一工作目录启动。个人库保存在 `data/library/`，包含 `index.db`、已授权的本地正文索引和关闭偏好 `settings.properties`。正常退出后仍可查询已完成的索引。关闭窗口默认完全退出，支持托盘时可勾选“关闭窗口后留在系统托盘”。双击托盘图标恢复窗口，右键菜单可打开或退出。构建前请先完全退出。
+
+**样例演示**　在来源面板底部切换到样例库。首次进入时生成 7 份临时 TXT、DOCX 和 PDF，与个人库分开存放。默认按正文查“线程池”命中 5 份。改为“线程池 复用”只命中定稿第 2 段。按文件名查“实验报告”得到初稿、定稿和归档各一份，归档只允许查询属性。正常退出时清理临时样例、数据库和索引。
 
 ## 演示同名报告的正文检索
 
@@ -111,6 +130,7 @@ java -jar .\target\findme.jar scan-demo
 | 表 | 用途 |
 |---|---|
 | `sources` | `id` 唯一标识一次授权配置，`root` 为根目录，`level` 为权限，`skip_defaults` 为默认目录过滤开关 |
+| `source_profiles` | 桌面来源的显示名称、用户选择的权限和完整刷新时间。暂停时 `sources.level` 置为 `NONE`，保留 `configured_level` 供恢复时使用 |
 | `source_rules` | `source_id` 关联来源，`path` 存放相对路径，`level` 为子目录权限或表示排除的 `NONE` |
 | `indexed_files` | `source_id` 与相对路径 `path` 共同标识一个文件。另存字节数 `size_bytes` 和创建、修改时间 `created_at`、`modified_at` |
 | `snapshots` | 每个成功扫描的来源对应一个唯一版本，供正文索引和查询校验 |
@@ -184,7 +204,7 @@ java -jar .\target\findme.jar check
 
 ## 找到运行记录
 
-数据库和日志的位置取决于**启动命令所在的目录**。从项目根目录运行时，样例保存在 `data/self-check.db`，日志写到 `logs/findme.log`。日志和数据库都不会提交到 Git。
+数据库和日志的位置取决于**启动命令所在的目录**。从项目根目录运行时，桌面个人库保存在 `data/library/`，数据库自检样例保存在 `data/self-check.db`，日志写到 `logs/findme.log`。日志和数据库都不会提交到 Git。
 
 ```powershell
 Get-Content -LiteralPath .\logs\findme.log -Encoding UTF8 -Tail 20
@@ -223,7 +243,11 @@ Get-Content -LiteralPath .\logs\findme.log -Encoding UTF8 -Tail 20
 | [KeywordHighlighterTest.java](src/test/java/org/findme/search/KeywordHighlighterTest.java) | 验证跨词交叠、重复出现、表情符号和 HTML 转义 |
 | [SearchDemoTest.java](src/test/java/org/findme/cli/SearchDemoTest.java) | 验证授权范围和同名报告的命中段落 |
 | [FindMeDesktop.java](src/main/java/org/findme/desktop/FindMeDesktop.java) 与 [界面样式](src/main/resources/org/findme/desktop/findme.css) | 窗口、首页和文件查找页的入口及外观 |
-| [SearchPage.java](src/main/java/org/findme/desktop/SearchPage.java) 与 [DemoLibrary.java](src/main/java/org/findme/desktop/DemoLibrary.java) | 后台查询、样例生成和按文件汇总段落 |
+| [SearchPage.java](src/main/java/org/findme/desktop/SearchPage.java) 与 [LibrarySearch.java](src/main/java/org/findme/desktop/LibrarySearch.java) | 切换库、后台查询、按可用来源筛选、按文件汇总段落 |
+| [SourceManager.java](src/main/java/org/findme/desktop/SourceManager.java) 与 [SourceForm.java](src/main/java/org/findme/desktop/SourceForm.java) | 来源面板、授权表单和排除规则 |
+| [SourceController.java](src/main/java/org/findme/desktop/SourceController.java) 与 [LocalLibrary.java](src/main/java/org/findme/desktop/LocalLibrary.java) | 后台任务与进度、授权变更、扫描、重建正文索引 |
+| [LocalLibraryTest.java](src/test/java/org/findme/desktop/LocalLibraryTest.java) 与 [LibrarySearchTest.java](src/test/java/org/findme/desktop/LibrarySearchTest.java) | 验证重启、权限调整、撤销、刷新与查询范围 |
+| [CloseBehavior.java](src/main/java/org/findme/desktop/CloseBehavior.java) | 保存关闭偏好，处理托盘恢复与退出 |
 | [DemoLibraryTest.java](src/test/java/org/findme/desktop/DemoLibraryTest.java) | 验证不同范围的匹配、筛选、正文权限和临时目录清理 |
 | [BubbleMotion.java](src/main/java/org/findme/desktop/BubbleMotion.java) 与 [BubbleMotionTest.java](src/test/java/org/findme/desktop/BubbleMotionTest.java) | 气泡受力和回弹，验证连续切换及不同帧率下的位置 |
 | `target/` | 存放构建产物和测试报告，执行 `clean` 时重建 |

@@ -1,0 +1,45 @@
+/* 个人库和演示库共用一个入口，颜色与查找页相同。 */
+.library-link, .source-link, .source-problems, .source-more, .source-close {
+    -fx-font-size: 13px; -fx-background-radius: 16; -fx-padding: 6 10;
+}
+.library-link { -fx-text-fill: #405879; -fx-background-color: #f2f6fc; -fx-graphic-text-gap: 7; }
+.library-link .glyph { -fx-stroke: #47688c; }
+.library-link:hover { -fx-background-color: #e4efff; }
+.source-primary, .source-delete {
+    -fx-font-size: 13px; -fx-padding: 8 15; -fx-background-radius: 21;
+    -fx-text-fill: white; -fx-background-color: #2468ce;
+}
+.source-primary .glyph { -fx-stroke: white; -fx-stroke-width: 2; }
+.source-primary:hover { -fx-background-color: #1656b6; }
+.source-link, .source-busy { -fx-text-fill: #2464bd; }
+.source-busy { -fx-font-size: 12px; }
+.source-overlay { -fx-background-color: rgba(24,35,57,.22); }
+.source-panel {
+    -fx-background-color: white; -fx-background-radius: 24;
+    -fx-effect: dropshadow(gaussian, rgba(13,31,60,.16), 40, 0.05, 0, 10);
+}
+.source-panel .scroll-pane .scroll-bar { -fx-background-color: transparent; -fx-pref-width: 10; }
+.source-panel .scroll-pane .scroll-bar .thumb { -fx-background-color: #cad1dd; -fx-background-insets: 2; -fx-background-radius: 10; }
+.source-close { -fx-min-width: 34; -fx-min-height: 34; -fx-padding: 0; }
+.source-close .glyph { -fx-stroke: #758197; }
+.source-footer { -fx-border-color: #ebedf3 transparent transparent transparent; -fx-padding: 12 0 0 0; }
+.source-footer .check-box { -fx-font-size: 12px; -fx-text-fill: #515f75; -fx-label-padding: 0 0 0 7; }
+.source-footer .check-box .box {
+    -fx-border-color: #b6c4d7; -fx-border-radius: 5; -fx-background-radius: 5;
+    -fx-background-color: white; -fx-background-insets: 0;
+}
+.source-footer .check-box:selected .box { -fx-background-color: #2468ce; -fx-border-color: #2468ce; }
+.source-footer .check-box:selected .mark { -fx-background-color: white; -fx-background-insets: 0; }
+.source-row { -fx-padding: 9 14 13 15; -fx-background-color: #f5f7fa; -fx-background-radius: 16; }
+.source-name { -fx-font-size: 14px; -fx-font-weight: bold; -fx-graphic-text-gap: 8; }
+.source-name .glyph { -fx-stroke: #4877bc; }
+.source-muted { -fx-text-fill: #637085; -fx-font-size: 12px; }
+.source-more { -fx-text-fill: #57667d; -fx-padding: 4 8; }
+.source-more:hover { -fx-background-color: #e4ebf3; }
+.source-problems, .source-error { -fx-text-fill: #b14238; -fx-font-size: 12px; -fx-padding: 1 0; }
+.source-delete { -fx-background-color: #c54142; }
+.source-delete:hover { -fx-background-color: #b52730; }
+.source-issues, .source-issues .list-cell { -fx-background-color: transparent; }
+.source-issues .list-cell:filled {
+    -fx-background-color: #f5f7fa; -fx-background-radius: 10; -fx-background-insets: 3 0; -fx-padding: 12 10;
+}

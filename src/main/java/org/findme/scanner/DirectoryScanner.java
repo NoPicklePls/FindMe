@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.concurrent.CancellationException;
+import java.util.function.IntConsumer;
 
 /** 单线程遍历指定目录的所有层级，只收集文件属性。 */
 public final class DirectoryScanner {
@@ -30,6 +31,11 @@ public final class DirectoryScanner {
      * 仅接受明确配置的来源，不向外提供绕过规则的路径入口。
      */
     public static ScanResult scan(ScanSource source) throws IOException {
+        return scan(source, count -> {});
+    }
+
+    /** 每收录 200 个文件更新一次，准确的最终数量由 ScanResult 返回。 */
+    public static ScanResult scan(ScanSource source, IntConsumer progress) throws IOException {
         checkCancelled();
         Path start = source.root();
         if (AccessPolicy.forDirectory(source, start) == AccessLevel.NONE) {
@@ -38,11 +44,15 @@ public final class DirectoryScanner {
         FileMetadataReader.checkDirectoryChain(start);
         Deque<Path> pending = new ArrayDeque<>();
         addChildren(start, pending);
-        return scanPending(source, pending);
+        return scanPending(source, pending, progress);
     }
 
     // 待处理栈只存路径，抛出读取异常时仍可继续处理其余条目。
     static ScanResult scanPending(ScanSource source, Deque<Path> pending) {
+        return scanPending(source, pending, count -> {});
+    }
+
+    private static ScanResult scanPending(ScanSource source, Deque<Path> pending, IntConsumer progress) {
         List<FileMetadata> files = new ArrayList<>();
         List<Path> skipped = new ArrayList<>();
         List<ScanResult.Failure> failures = new ArrayList<>();
@@ -63,6 +73,7 @@ public final class DirectoryScanner {
                     addChildren(path, pending);
                 } else if (attributes.isRegularFile()) {
                     files.add(FileMetadataReader.fromAttributes(path, attributes));
+                    if (files.size() % 200 == 0) progress.accept(files.size());
                 } else {
                     skipped.add(path);
                 }

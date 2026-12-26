@@ -6,14 +6,11 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
-import javafx.scene.text.Text;
-import javafx.scene.text.TextFlow;
-import org.findme.desktop.DemoLibrary.Result;
-import org.findme.search.KeywordHighlighter;
-import org.findme.search.ParagraphHit;
+import org.findme.desktop.LibrarySearch.Result;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -26,6 +23,7 @@ import java.util.Locale;
 final class SearchResults extends HBox {
     private final ListView<Result> files = new ListView<>();
     private final Label count = label("0", "count");
+    private final Button library = new Button("我的文件库", Icon.line(Icon.FOLDER, 17));
     private final Button order = new Button("最新修改", Icon.line(Icon.DOWN, 15));
     private final VBox list = new VBox();
     private final VBox preview = new VBox(14);
@@ -54,7 +52,10 @@ final class SearchResults extends HBox {
         files.setCellFactory(view -> new FileRow());
         files.getSelectionModel().selectedItemProperty().addListener((o, old, row) -> details(row));
         VBox.setVgrow(files, Priority.ALWAYS);
-        list.getChildren().addAll(tools, files, label("本地样例库", "library"));
+        library.getStyleClass().add("library-link");
+        library.setAccessibleText("管理文件来源");
+        library.setId("manage-sources");
+        list.getChildren().addAll(tools, files, library);
         list.prefWidthProperty().bind(widthProperty().multiply(0.38));
         list.setMinWidth(USE_PREF_SIZE);
         list.managedProperty().bind(list.visibleProperty());
@@ -69,6 +70,26 @@ final class SearchResults extends HBox {
         preview.setMinWidth(0);
         HBox.setHgrow(preview, Priority.ALWAYS);
         getChildren().addAll(list, preview);
+    }
+
+    Button libraryButton() {
+        return library;
+    }
+
+    void welcome(Runnable add, Runnable demo) {
+        message("还没有添加文件夹");
+        var choose = new Button("添加文件夹", Icon.line("M12 4v16M4 12h16", 16));
+        choose.getStyleClass().add("source-primary");
+        choose.setOnAction(e -> add.run());
+        var examples = new Button("体验样例库");
+        examples.getStyleClass().add("source-link");
+        examples.setOnAction(e -> demo.run());
+        var actions = new HBox(12, choose, examples);
+        actions.setAlignment(Pos.CENTER);
+        var intro = new VBox(13, Icon.line(Icon.FOLDER, 35), label("添加第一个文件来源", "heading"),
+                label("只查找你授权的文件夹，默认仅读取文件信息。", "secondary"), actions);
+        intro.setAlignment(Pos.CENTER);
+        preview.getChildren().setAll(intro);
     }
 
     void message(String text) {
@@ -109,7 +130,9 @@ final class SearchResults extends HBox {
 
         preview.setAlignment(Pos.TOP_LEFT);
         var file = row.file();
-        var heading = new VBox(4, label(file.fileName(), "file-title"), label(row.folder(), "secondary"));
+        var location = label(row.folder(), "secondary");
+        location.setTooltip(new Tooltip(file.path().toString()));
+        var heading = new VBox(4, label(file.fileName(), "file-title"), location);
         heading.setMinWidth(0);
         HBox.setHgrow(heading, Priority.ALWAYS);
         var hits = row.hits();
@@ -120,12 +143,12 @@ final class SearchResults extends HBox {
         var content = new VBox(13);
         if (hits.isEmpty()) {
             content.getStyleClass().add("snippet");
-            content.getChildren().addAll(info("文件类型", file.extension().toUpperCase(Locale.ROOT)),
+            content.getChildren().addAll(info("文件类型", file.extension().isEmpty() ? "无扩展名" : file.extension().toUpperCase(Locale.ROOT)),
                     info("文件大小", size(file.sizeBytes())),
                     info("创建时间", date(file.creationTime(), "yyyy-MM-dd  HH:mm")),
                     info("修改时间", date(file.lastModifiedTime(), "yyyy-MM-dd  HH:mm")));
         } else {
-            for (var hit : hits) content.getChildren().add(snippet(hit));
+            content.getChildren().add(new SnippetPane(hits));
         }
         var scroll = new ScrollPane(content);
         scroll.setFitToWidth(true);
@@ -141,21 +164,6 @@ final class SearchResults extends HBox {
         var row = new HBox(24, label(title, "secondary"), new Label(value));
         row.setAlignment(Pos.CENTER_LEFT);
         return row;
-    }
-
-    private static VBox snippet(ParagraphHit hit) {
-        var body = new TextFlow();
-        body.setLineSpacing(7);
-        for (var part : KeywordHighlighter.segments(hit.text(), hit.query())) {
-            if (part.highlighted()) {
-                body.getChildren().add(label(part.text(), "match"));
-            } else {
-                body.getChildren().add(new Text(part.text()));
-            }
-        }
-        var block = new VBox(10, label("第 " + hit.number() + " 段", "secondary"), body);
-        block.getStyleClass().add("snippet");
-        return block;
     }
 
     private static Label label(String value, String style) {
@@ -182,9 +190,12 @@ final class SearchResults extends HBox {
                 return;
             }
             var file = row.file();
-            var icon = label(file.extension().toUpperCase(Locale.ROOT), "file-icon");
-            icon.getStyleClass().add(file.extension());
+            String extension = file.extension().toUpperCase(Locale.ROOT);
+            var icon = label(extension.isBlank() ? "FILE" : extension, "file-icon");
+            icon.setMaxWidth(36);
+            if (extension.equals("PDF") || extension.equals("DOCX")) icon.getStyleClass().add(file.extension());
             var path = label(row.folder(), "secondary");
+            path.setTooltip(new Tooltip(file.path().getParent().toString()));
             path.setGraphic(Icon.line(Icon.FOLDER, 14));
             var name = new VBox(5, label(file.fileName(), "file-title"), path);
             name.setMinWidth(0);
