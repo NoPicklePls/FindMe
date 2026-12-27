@@ -37,6 +37,7 @@ final class SearchPage extends StackPane implements AutoCloseable {
     private final SearchResults results = new SearchResults(actions, this::focusInput);
     private final PauseTransition delay = new PauseTransition(Duration.millis(200));
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final OrganizePanel organize = new OrganizePanel(worker, actions, this::focusInput);
     private final SourceController sources;
     private final SourceManager manager;
     private volatile DemoLibrary examples;
@@ -62,11 +63,12 @@ final class SearchPage extends StackPane implements AutoCloseable {
         filters.attach(this, bar, this::schedule);
         this.sources = sources;
         manager = new SourceManager(sources, closeBehavior, this::setDemo, this::focusInput);
-        getChildren().add(manager);
-        actions.attach(this, content, manager);
+        getChildren().addAll(manager, organize);
+        actions.attach(this, content, manager, organize, this::openOrganizer);
+        results.onOrganize(row -> openOrganizer(OrganizePanel.Tab.DUPLICATES, row));
         results.libraryButton().setOnAction(e -> manager.open(demo));
         setOnKeyPressed(event -> {
-            if (manager.isVisible() || actions.confirming()) return;
+            if (manager.isVisible() || organize.isVisible() || actions.confirming()) return;
             if (event.getCode() == KeyCode.ESCAPE && !results.collapse()) back.run();
             if (event.isShortcutDown() && event.getCode() == KeyCode.F) focusInput();
         });
@@ -89,6 +91,19 @@ final class SearchPage extends StackPane implements AutoCloseable {
     void focusInput() {
         query.requestFocus();
         query.selectAll();
+    }
+
+    void openWorkspace() {
+        openOrganizer(OrganizePanel.Tab.WORKSPACE, null);
+    }
+
+    private void openOrganizer(OrganizePanel.Tab tab, LibrarySearch.Result row) {
+        var library = repository();
+        if (library == null || delay.getStatus() == javafx.animation.Animation.Status.RUNNING) {
+            actions.feedback("文件库或搜索结果尚未就绪，请稍后再试", true);
+            return;
+        }
+        organize.open(library, demo ? examples.root() : null, results.rows(), row, tab);
     }
 
     private ScanRepository repository() {
@@ -130,6 +145,7 @@ final class SearchPage extends StackPane implements AutoCloseable {
         if (demo) return;
         var online = sources.sources().stream().filter(LocalLibrary.Source::online)
                 .map(LocalLibrary.Source::id).collect(Collectors.toSet());
+        if (!online.containsAll(active) || !sources.problem().isEmpty()) organize.updated(List.of());
         boolean preserve = online.containsAll(active) && !active.isEmpty();
         active = online;
         search(preserve);
@@ -212,6 +228,7 @@ final class SearchPage extends StackPane implements AutoCloseable {
                             && sources.sources().stream().noneMatch(s -> s.online() && !s.paused())) {
                         results.message("来源已暂停或离线，请检查文件来源");
                     } else results.show(rows);
+                    organize.updated(rows);
                 });
             } catch (CancellationException ignored) {
                 // 用户已修改搜索条件，后续任务会更新界面。
@@ -229,6 +246,7 @@ final class SearchPage extends StackPane implements AutoCloseable {
     public void close() {
         delay.stop();
         revision++;
+        organize.close();
         results.close();
         actions.close();
         worker.execute(() -> {

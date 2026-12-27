@@ -1,6 +1,9 @@
 package org.findme.desktop;
 
 import org.findme.search.ParagraphHit;
+import org.findme.search.DuplicateFinder;
+import org.findme.search.VersionFinder;
+import org.findme.storage.WorkspaceStore;
 import org.findme.search.SearchFilter;
 import org.junit.jupiter.api.Test;
 
@@ -45,7 +48,30 @@ class DemoLibraryTest {
                     rows.getFirst().hits().stream().map(ParagraphHit::number).toList());
             assertEquals(rows, library.search("线程池", ALL, SearchFilter.ALL, ""));
             assertEquals(1, library.search("线程池", NAME, SearchFilter.ALL, "").size());
-            assertEquals(7, library.search("　 ", CONTENT, SearchFilter.ALL, "").size());
+            assertEquals(10, library.search("　 ", CONTENT, SearchFilter.ALL, "").size());
+        }
+    }
+
+    @Test
+    void separatesCopiesFromDraftsAndKeepsWorkspaceInTemporaryLibrary() throws Exception {
+        try (var demo = DemoLibrary.open()) {
+            var files = demo.search("课程设计", ALL, SearchFilter.ALL, "").stream()
+                    .map(LibrarySearch.Result::file).toList();
+            assertEquals(3, files.size());
+            var repository = demo.repository();
+            var copies = new DuplicateFinder(repository, () -> false).find(files);
+            assertEquals(1, copies.groups().size());
+            assertEquals(Set.of(files.getFirst(), files.get(1)), Set.copyOf(copies.groups().getFirst()));
+            var versions = new VersionFinder(repository, () -> false).find(files.getFirst(), files);
+            assertEquals(1, versions.copies());
+            assertEquals(List.of(files.getLast()), versions.matches().stream().map(VersionFinder.Match::file).toList());
+            var store = new WorkspaceStore(repository);
+            long id = store.create("本周待交").id();
+            assertTrue(store.add(id, files.getFirst()));
+            assertEquals(List.of(files.getFirst()), store.files(id));
+        }
+        try (var next = DemoLibrary.open()) {
+            assertTrue(new WorkspaceStore(next.repository()).list().isEmpty());
         }
     }
 

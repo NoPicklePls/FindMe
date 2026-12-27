@@ -27,6 +27,7 @@ import java.io.IOException;
 import java.sql.SQLException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.BiConsumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
@@ -42,6 +43,7 @@ final class ResultActions implements AutoCloseable {
     private final PauseTransition timeout = new PauseTransition();
     private final StackPane prompt = new StackPane();
     private ContextMenu menu;
+    private BiConsumer<OrganizePanel.Tab, Result> organize;
     private boolean busy;
     private boolean closed;
 
@@ -71,9 +73,12 @@ final class ResultActions implements AutoCloseable {
         prompt.managedProperty().bind(prompt.visibleProperty());
     }
 
-    void attach(StackPane page, VBox content, SourceManager manager) {
+    void attach(StackPane page, VBox content, SourceManager manager, OrganizePanel panel,
+                BiConsumer<OrganizePanel.Tab, Result> organize) {
+        this.organize = organize;
         page.getChildren().addAll(notice, prompt);
-        content.disableProperty().bind(manager.visibleProperty().or(prompt.visibleProperty()));
+        content.disableProperty().bind(manager.visibleProperty().or(prompt.visibleProperty()).or(panel.visibleProperty()));
+        panel.disableProperty().bind(prompt.visibleProperty());
         content.disabledProperty().addListener((o, old, disabled) -> {
             if (disabled) notice.setVisible(false);
         });
@@ -103,6 +108,13 @@ final class ResultActions implements AutoCloseable {
         }
         menu.getItems().addAll(item("复制完整路径", "Ctrl+C", row, Action.COPY_PATH),
                 item("复制文件名", "Ctrl+Shift+C", row, Action.COPY_NAME));
+        if (!copyOnly && organize != null) {
+            var similar = new MenuItem("查找相似版本");
+            similar.setOnAction(e -> organize.accept(OrganizePanel.Tab.VERSIONS, row));
+            var add = new MenuItem("加入工作区…");
+            add.setOnAction(e -> organize.accept(OrganizePanel.Tab.WORKSPACE, row));
+            menu.getItems().addAll(new SeparatorMenuItem(), similar, add);
+        }
         menu.setOnHidden(e -> menu = null);
         return menu;
     }
@@ -221,7 +233,7 @@ final class ResultActions implements AutoCloseable {
         });
     }
 
-    private void feedback(String text, boolean error) {
+    void feedback(String text, boolean error) {
         notice.setText(text);
         notice.setVisible(true);
         timeout.setDuration(Duration.seconds(error ? 5 : 2));

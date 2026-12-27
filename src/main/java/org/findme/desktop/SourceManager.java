@@ -299,7 +299,7 @@ final class SourceManager extends StackPane {
         cancel.setOnAction(e -> show(list));
         var name = label("移除“" + source.name() + "”？", "heading");
         name.setTooltip(new Tooltip(source.name()));
-        var note = label("清除这个来源的授权、文件记录和正文索引。磁盘上的原文件会保留。", "source-muted");
+        var note = label("清除这个来源的授权、文件记录、正文索引及工作区关联。磁盘上的原文件会保留。", "source-muted");
         note.setWrapText(true);
         var page = new VBox(16, name, note, line(12, cancel, confirm));
         page.getStyleClass().add("source-confirm");

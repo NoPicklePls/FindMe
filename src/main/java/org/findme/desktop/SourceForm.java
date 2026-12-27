@@ -68,7 +68,7 @@ final class SourceForm extends BorderPane {
         var details = new VBox(14, folder,
                 new VBox(6, label("来源名称", "form-heading"), alias),
                 new VBox(8, label("访问权限", "form-heading"), new HBox(26, metadata, content),
-                        label("包含所有子目录。授权正文检索后，TXT、PDF 和 DOCX 的文字会存入本地索引。", "form-note")),
+                        label("包含所有子目录。正文授权允许索引 TXT、PDF、DOCX，手动查重时可读取该范围内所有普通文件。", "form-note")),
                 new VBox(4, skip, label(".git、.idea、node_modules、target", "form-note")));
         details.setPadding(new Insets(1, 7, 6, 0));
         scroll.setContent(details);

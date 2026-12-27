@@ -63,6 +63,10 @@ final class DemoLibrary implements AutoCloseable {
         return repository;
     }
 
+    Path root() {
+        return root;
+    }
+
     private void buildIndex() throws IOException, SQLException, ExecutionException, InterruptedException {
         var source = new ScanSource(root, AccessLevel.CONTENT,
                 Map.of(Path.of("课程资料", "归档"), AccessLevel.METADATA), Set.of(), true);
@@ -116,6 +120,13 @@ final class DemoLibrary implements AutoCloseable {
         Files.setLastModifiedTime(guide, FileTime.from(Instant.now().minus(16, ChronoUnit.DAYS)));
         writeText("课程资料/归档/实验报告.txt", 480,
                 "线程池资料，仅授权文件属性。");
+        // 关键词“课程设计”同时演示同文异名与经过小幅修改的版本。
+        String brief = "课程设计说明\n选择一个文件夹，按文件名和修改时间查找课程资料。"
+                + "可以把分散在多个文件夹的文档加入工作区，原文件位置保持不变。";
+        writeText("课程资料/定稿/课程设计说明.txt", 4, brief);
+        writeText("我的笔记/课程设计说明（备份）.txt", 12, brief);
+        writeText("课程资料/初稿/课程设计说明（初稿）.txt", 72,
+                brief.replace("和修改时间", "").replace("工作区", "收藏夹"));
     }
 
     private Path sample(String name) throws IOException {

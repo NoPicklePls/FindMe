@@ -2,7 +2,7 @@
 
 FindMe 是一个 Windows 本地文档助手。JavaFX 桌面窗口和命令行共用文件名检索、属性筛选和离线正文检索代码。
 
-**当前做到 2.9　从搜索结果打开与定位文件。** 支持双击打开、在资源管理器中选中文件、复制路径或文件名、键盘操作和系统文件类型图标。启动后自动检查已授权并启用的文件夹。默认只索引文件信息，正文检索需单独授权。
+**当前做到 3.3　虚拟工作区。** 可在[查找结果中整理文件](#查重和相似版本)，将分散在不同目录的资料[加入工作区](#虚拟工作区)。默认只索引文件信息，正文检索和内容比较需要正文授权。可先用[样例演示](#用样例体验整理)试用。
 
 ## 运行桌面窗口
 
@@ -20,13 +20,13 @@ java -jar .\target\findme.jar
 3. 选择“全部”“文件名”或“正文”并输入关键词。清空关键词可列出文件。“全部”合并文件名和正文的匹配结果。右侧显示所选文件的属性和命中段落，暂不渲染原文版式和图片。
 4. 点击“筛选”叠加位置、类型、修改时间和大小条件。个人库按来源名称筛选位置。近 7 天含今天，按本机日历计算，大小分界为 1,048,576 字节。点击“最新修改”切换排序。Ctrl+F 选中查询文字，左上角 FindMe 返回首页。
 
-首页 AI 输入框仅作交互演示，不发送、保存或执行任务。复原快照、建立快照和文件管理只保留入口。
+首页第 4 个气泡“文件管理”直接进入当前库的工作区，关闭整理面板可回到查找页。首页 AI 输入框仅作交互演示，不发送、保存或执行任务。复原快照和建立快照只保留入口。
 
 内置照片按 [Unsplash 许可](https://unsplash.com/license)使用，分别为 Aditya Chinchure 的[山间静湖](https://unsplash.com/photos/m7CZ2o_3YQA)和 Spencer DeMera 的[远山草坡](https://unsplash.com/photos/6A75BzBaMWU)。
 
 ## 操作搜索结果
 
-在[文件查找页](docs/screenshots/search-2.9.png)选择一项结果，可双击、使用右侧详情底部的按钮，或打开[右键菜单](docs/screenshots/menu-2.9.png)。悬停在结果行上可查看完整路径。类型图标取自 Windows 的文件关联，无法取得时显示扩展名。
+在[文件查找页](docs/screenshots/search-3.3.png)选择一项结果，可双击、使用右侧详情底部的按钮，或右键选择操作。悬停在结果行上可查看完整路径。类型图标取自 Windows 的文件关联，无法取得时显示扩展名。
 
 | 操作 | 快捷键 |
 |---|---|
@@ -43,6 +43,42 @@ java -jar .\target\findme.jar
 **打开前检查**　每次操作都复核当前授权、索引记录、文件属性和可读性。若文件已删除、移动、变更或来源暂停，界面会提示重新选择或刷新。只授予文件信息权限时，FindMe 不索引该文件的正文，仍可由用户主动选择交给外部程序打开。常见程序、脚本和快捷方式会在打开前要求确认，按 Esc 可取消。确认依据扩展名，无法判断文件是否可信。外部程序可能修改原件。
 
 **样例文件**　样例库也能试用打开、定位与复制功能。程序退出时清理临时文件，请勿将编辑后的作业保存在样例目录。若复制作业路径，请切回个人库。
+
+## 用样例体验整理
+
+1. 打开“文件查找”，点“体验样例库”。已添加来源时，点击左下角库名，再点“切换到样例库”。
+2. 搜索“课程设计”，选中定稿目录下的 `课程设计说明.txt`。点击结果列表上方的“整理”，再点“开始查重”。[两份精确副本](docs/screenshots/duplicates-3.1.png)应在同一组。
+3. 切换到“相似版本”，点“开始比较”。[初稿的正文相似度为 81%](docs/screenshots/versions-3.2.png)，备份与定稿字节相同，单独计入排除的副本。
+4. 选中初稿，点“加入工作区…”，输入“本周待交”，点“新建工作区”，再点“加入此工作区”。用同样的方式加入定稿。[工作区里可以同时看到两份文件](docs/screenshots/workspace-3.3.png)。移出其中一份，回到搜索结果后原件仍在。
+
+样例库和个人库完全分开。样例工作区在本次运行期间保留，退出即清理。需要长期保存时，请在“我的文件库”创建工作区。
+
+## 查重和相似版本
+
+两种比较都由用户手动启动，只处理当前搜索结果。可以先用关键词、位置和文件类型缩小范围，或清空关键词、重置筛选来检查整个当前库。比较在本地后台进行，点击“取消”或关闭面板可以停止。中途变更的文件会被跳过或提示重查。失败项列在末尾，悬停查看路径和原因。
+
+| 操作 | 比较方式 | 如何理解结果 |
+|---|---|---|
+| 精确查重 | 仅检查有正文权限的普通文件，包括无扩展名文件和非文档。先按大小分组，再分块计算 SHA-256，最后逐字节复查 | 同组文件的字节完全相同。空文件也可同组。摘要只在本轮内存中使用，不自动删除任何文件 |
+| 相似版本 | 在查找页选中一份文档，右键“查找相似版本”。将其与结果中其他已授权的 TXT、PDF、DOCX 逐份比较 | 按得分从高到低显示达到 70% 的候选。排除与基准文件字节完全相同的副本。即使是 100%，格式和插图也可能不同 |
+
+相似度使用提取出的正文。忽略空白、标点和大小写，每连续三个字母或数字（含汉字）构成一个片段。每种片段按两边出现次数的较小值计入重合数。得分为 `200 × 重合数 ÷ 两份文档的片段总数`，取整数。任一方少于 20 个有效字符或 12 种不同片段时不推荐。单份文档沿用 16 MiB、100 万字符上限，不识别扫描版图片。分数供人工复核，无法证明谁是原稿或哪份更新。
+
+## 虚拟工作区
+
+从首页“文件管理”或结果列表的“整理 → 工作区”进入。输入 1 至 40 个字符创建工作区，可切换、重命名或确认删除。在查找结果上右键点“加入工作区…”，选定目标后点“加入此工作区”。查重和版本提示中的每份结果也可以单独加入。仅有文件信息权限的文件同样可以加入。
+
+- 同一文件可属于多个工作区，同一工作区内按来源和相对路径去重。工作区内可以打开、定位、复制路径或移出文件。移出只解除当前关联，删除工作区也会保留磁盘原件。
+- 编辑后原路径不变，索引更新后显示新的文件信息。来源暂停、离线或子目录临时不可访问时暂时隐藏相关条目，恢复且重新收录后可见。移除来源、排除路径或扫描确认路径消失会解除相应关联。
+- 当前按路径关联。移动、改名后需重新加入。若原路径在两次扫描间直接换成另一份文件，工作区会跟随该路径。分类、标签、导出和变更提醒留待后续阶段。
+
+## 命令行验证整理
+
+执行 `java -jar .\target\findme.jar organize-demo`。程序临时创建四份 TXT，演示一份只允许读取文件信息的副本如何被跳过，再将修订稿加入工作区，重新打开数据库验证并移出。预期输出如下。
+
+```json
+{"status":"ok","metadataOnly":1,"duplicateGroups":1,"duplicateFiles":2,"similarVersions":1,"savedLinks":1,"remainingLinks":0,"originalIntact":true}
+```
 
 ## 管理文件来源
 
@@ -62,7 +98,7 @@ java -jar .\target\findme.jar
 
 **保存和退出**　请从同一工作目录启动。个人库保存在 `data/library/`，包含 `index.db`、已授权的本地正文索引和关闭偏好 `settings.properties`。正常退出后仍可查询已完成的索引。关闭窗口默认完全退出，支持托盘时可勾选“关闭窗口后留在系统托盘”。双击托盘图标恢复窗口，右键菜单可打开或退出。构建前请先完全退出。
 
-**样例演示**　在来源面板底部切换到样例库。首次进入时生成 7 份临时 TXT、DOCX 和 PDF，与个人库分开存放。默认按正文查“线程池”命中 5 份。改为“线程池 复用”只命中定稿第 2 段。按文件名查“实验报告”得到初稿、定稿和归档各一份，归档只允许查询属性。正常退出时清理临时样例、数据库和索引。
+**样例演示**　在来源面板底部切换到样例库。首次进入时生成 10 份临时 TXT、DOCX 和 PDF，与个人库分开存放。默认按正文查“线程池”命中 5 份。改为“线程池 复用”只命中定稿第 2 段。按文件名查“实验报告”得到初稿、定稿和归档各一份，归档只允许查询属性。正常退出时清理临时样例、数据库和索引。
 
 ## 验证自动更新
 
@@ -150,7 +186,7 @@ java -jar .\target\findme.jar scan-demo
 |---|---|
 | `NONE` | 停用整个来源 |
 | `METADATA` | 仅读取基本信息 |
-| `CONTENT` | 允许本地正文处理。目录扫描本身仍只读属性 |
+| `CONTENT` | 允许本地正文处理和手动查重。目录扫描本身仍只读属性 |
 | `skipDefaultDirectories` | 默认跳过来源内的 `.git`、`.idea`、`node_modules`、`target` 目录，可按来源关闭。同名普通文件保留 |
 
 [AccessPolicy](src/main/java/org/findme/access/AccessPolicy.java) 选择最近的目录权限，同时检查上级排除项。单文件读取和目录扫描都需要传入来源，扫描器会在处理等候中的路径时复查父目录。
@@ -166,8 +202,10 @@ java -jar .\target\findme.jar scan-demo
 | `source_rules` | `source_id` 关联来源，`path` 存放相对路径，`level` 为子目录权限或表示排除的 `NONE` |
 | `indexed_files` | `source_id` 与相对路径 `path` 共同标识一个文件。另存字节数 `size_bytes` 和创建、修改时间 `created_at`、`modified_at` |
 | `snapshots` | 每个成功扫描的来源对应一个唯一版本，供正文索引和查询校验 |
+| `workspaces` | 库内唯一的工作区编号和名称，独立于单个来源 |
+| `workspace_files` | 工作区编号、来源编号和相对路径构成联合主键，只存文件关联 |
 
-命令行演示整批替换当前来源的文件记录。桌面端按路径删除旧行、添加或更新有变化的记录，未变化时沿用原版本。写入失败会回滚。各子表都通过外键关联来源，移除来源时一并删除关联记录。不会删除磁盘上的原件。
+命令行演示整批替换当前来源的文件记录。桌面端按路径删除旧行、添加或更新有变化的记录，写入失败会回滚。移除来源时通过外键删除相关记录，保留工作区本身和磁盘原件。
 
 ## 后台扫描与撤销
 
@@ -246,7 +284,7 @@ Get-Content -LiteralPath .\logs\findme.log -Encoding UTF8 -Tail 20
 |---|---|---|
 | 0 | 自检或演示通过 | 对照上面的预期输出 |
 | 1 | 自检或演示失败 | 在日志中找最近的 `ERROR` 和异常原因，再找首个含 `org.findme` 的堆栈行，用文件名和行号定位 |
-| 2 | 命令或参数不对 | `desktop`、`check`、`scan-demo` 不带参数。`search-demo` 可带一个不超过 256 个字符的查询字符串 |
+| 2 | 命令或参数不对 | `desktop`、`check`、`scan-demo`、`organize-demo` 不带参数。`search-demo` 可带一个不超过 256 个字符的查询字符串 |
 
 在 Java 命令后立即输入 `$LASTEXITCODE` 可以看到退出码。打包后可以离线运行 JAR。仅运行测试可用 `.\mvnw.cmd test`。
 
@@ -254,7 +292,7 @@ Get-Content -LiteralPath .\logs\findme.log -Encoding UTF8 -Tail 20
 
 用 IntelliJ IDEA 打开项目根目录，按 Maven 项目导入。单文件读取的入口见上方的 `FileMetadataReader.read`。数据库自检涉及以下两个文件。
 
-1. [FindMe.java](src/main/java/org/findme/cli/FindMe.java) 的 `main` 接收命令，按参数打开桌面窗口、执行自检、扫描演示或检索演示。
+1. [FindMe.java](src/main/java/org/findme/cli/FindMe.java) 的 `main` 接收命令，按参数打开桌面窗口、执行自检、扫描演示、检索演示或整理演示。
 2. [DatabaseCheck.java](src/main/java/org/findme/storage/DatabaseCheck.java) 的 `check` 接收数据库路径。它准备一张表，尝试插入编号 1 的样例，再读回比较。若编号 1 已经存在，插入会跳过，这样才能发现旧值被改过。
 
 | 位置 | 作用 |
@@ -288,6 +326,11 @@ Get-Content -LiteralPath .\logs\findme.log -Encoding UTF8 -Tail 20
 | [LocalLibraryTest.java](src/test/java/org/findme/desktop/LocalLibraryTest.java) 与 [LibrarySearchTest.java](src/test/java/org/findme/desktop/LibrarySearchTest.java) | 验证重启、权限调整、撤销、刷新与查询范围 |
 | [CloseBehavior.java](src/main/java/org/findme/desktop/CloseBehavior.java) | 保存关闭偏好，处理托盘恢复与退出 |
 | [DemoLibraryTest.java](src/test/java/org/findme/desktop/DemoLibraryTest.java) | 验证不同范围的匹配、筛选、正文权限和临时目录清理 |
+| [ComparisonScope.java](src/main/java/org/findme/search/ComparisonScope.java) 与 [DuplicateFinder.java](src/main/java/org/findme/search/DuplicateFinder.java) | 校验当前结果的授权和索引，确认文件内容完全相同 |
+| [VersionFinder.java](src/main/java/org/findme/search/VersionFinder.java) 与 [VersionSimilarity.java](src/main/java/org/findme/search/VersionSimilarity.java) | 读取候选正文，按三字符片段计分，分开处理精确副本 |
+| [WorkspaceStore.java](src/main/java/org/findme/storage/WorkspaceStore.java) | 工作区名称、文件关联、权限变动与刷新后的清理 |
+| [OrganizePanel.java](src/main/java/org/findme/desktop/OrganizePanel.java)、[OrganizedFiles.java](src/main/java/org/findme/desktop/OrganizedFiles.java) 与 [WorkspaceControls.java](src/main/java/org/findme/desktop/WorkspaceControls.java) | 整理面板、结果列表和工作区基础操作 |
+| [OrganizeDemo.java](src/main/java/org/findme/cli/OrganizeDemo.java) | 自建样例，验证查重、版本提示和工作区保存 |
 | [BubbleMotion.java](src/main/java/org/findme/desktop/BubbleMotion.java) 与 [BubbleMotionTest.java](src/test/java/org/findme/desktop/BubbleMotionTest.java) | 气泡受力和回弹，验证连续切换及不同帧率下的位置 |
 | `target/` | 存放构建产物和测试报告，执行 `clean` 时重建 |
 | `docs/` | 保存[开发记录](docs/开发记录.md)和 [AI 使用记录](docs/AI使用记录.md) |

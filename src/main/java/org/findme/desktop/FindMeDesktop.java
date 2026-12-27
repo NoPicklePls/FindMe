@@ -36,7 +36,7 @@ public final class FindMeDesktop extends Application {
                 Math.min(700, bounds.getHeight() * 0.91), Color.TRANSPARENT);
         scene.getStylesheets().add(getClass().getResource("findme.css").toExternalForm());
         scene.getStylesheets().add(getClass().getResource("sources.css").toExternalForm());
-        home = new HomePage(frame, this::openSearch);
+        home = new HomePage(frame, () -> openSearch(false), () -> openSearch(true));
         frame.getChildren().add(home);
         stage.setScene(scene);
         switching = true;
@@ -51,7 +51,7 @@ public final class FindMeDesktop extends Application {
         home.focusInput();
     }
 
-    private void openSearch() {
+    private void openSearch(boolean workspace) {
         if (switching) return;
         if (search == null) {
             search = new SearchPage(frame, () -> switchPage(false), sources, closeBehavior);
@@ -61,6 +61,7 @@ public final class FindMeDesktop extends Application {
             frame.layout();
         }
         switchPage(true);
+        if (workspace) search.openWorkspace();
     }
 
     private void switchPage(boolean entering) {

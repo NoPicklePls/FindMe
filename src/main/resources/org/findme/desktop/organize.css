@@ -1,0 +1,27 @@
+/* 延续查找页的白底和浅蓝选中态。 */
+.organize-panel { -fx-padding: 22 24 20 24; }
+.organize-tabs { -fx-background-radius: 22; -fx-background-color: #f1f4f8; -fx-padding: 4; }
+.organize-tabs .button { -fx-font-size: 13px; -fx-padding: 7 16; -fx-background-radius: 18; -fx-text-fill: #52627a; }
+.organize-tabs .button:active {
+    -fx-background-color: white; -fx-text-fill: #175dbf;
+    -fx-effect: dropshadow(gaussian, rgba(27,61,99,.12), 6, 0.04, 0, 1);
+}
+.organize-panel .source-muted:error { -fx-text-fill: #b14238; }
+.organize-panel .text-field, #workspace-picker {
+    -fx-background-color: #f4f6fa; -fx-background-radius: 13;
+    -fx-border-color: #eef1f5; -fx-border-radius: 13; -fx-min-height: 36; -fx-font-size: 14px;
+}
+.organize-panel .text-field { -fx-padding: 7 12; }
+.organize-panel .text-field:focused { -fx-border-color: #88b7f3; }
+#organized-files { -fx-background-color: #f6f8fb; -fx-background-radius: 16; -fx-padding: 5; }
+#organized-files .list-cell { -fx-background-color: transparent; -fx-padding: 10 12; -fx-background-radius: 12; }
+#organized-files .list-cell:filled:hover { -fx-background-color: #edf1f7; }
+#organized-files .list-cell:filled:selected { -fx-background-color: #e1edff; }
+#organized-files .scroll-bar { -fx-background-color: transparent; -fx-pref-width: 10; }
+#organized-files .scroll-bar .thumb { -fx-background-radius: 10; -fx-background-insets: 2; -fx-background-color: #c6d2e0; }
+.organize-badge {
+    -fx-font-size: 12px; -fx-text-fill: #335e91; -fx-background-color: white;
+    -fx-background-radius: 10; -fx-padding: 7 5; -fx-alignment: center;
+    -fx-min-width: 64; -fx-pref-width: 64; -fx-max-width: 64;
+}
+.organize-footer { -fx-padding: 3 0 0 0; }

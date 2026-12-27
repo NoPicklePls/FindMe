@@ -42,13 +42,15 @@ final class HomePage extends StackPane {
     private final Region wallpaper = new Region();
     private final VBox center = new VBox(16);
     private final Region searchBubble;
+    private final Region workspaceBubble;
+    private boolean fromWorkspace;
     private final Group glassMask = new Group();
     private final Image lake = new Image(getClass().getResource("lake.jpg").toExternalForm());
     private final Image hills = new Image(getClass().getResource("hills.jpg").toExternalForm());
     private Image selected;
     private Image loading;
 
-    HomePage(WindowFrame frame, Runnable openSearch) {
+    HomePage(WindowFrame frame, Runnable openSearch, Runnable openWorkspace) {
         getStyleClass().add("home");
         // 共用一层模糊底图，只在输入框和气泡的轮廓内显示，文字和图标保持清晰。
         var blurred = new Region();
@@ -70,10 +72,15 @@ final class HomePage extends StackPane {
         dock.addEntry("复原快照", Icon.RESTORE, () -> message("复原快照尚未开放"));
         dock.addEntry("建立快照", Icon.CREATE, () -> message("建立快照尚未开放"));
         searchBubble = dock.addEntry("文件查找", Icon.SEARCH, () -> {
+            fromWorkspace = false;
             notice.setVisible(false);
             openSearch.run();
         });
-        dock.addEntry("文件管理", Icon.FOLDER, () -> message("文件管理尚未开放"));
+        workspaceBubble = dock.addEntry("文件管理", Icon.FOLDER, () -> {
+            fromWorkspace = true;
+            notice.setVisible(false);
+            openWorkspace.run();
+        });
         center.getChildren().addAll(taskBar(), dock);
         frost.opacityProperty().bind(center.opacityProperty());
         center.setMaxHeight(USE_PREF_SIZE);
@@ -96,7 +103,7 @@ final class HomePage extends StackPane {
     }
 
     Region searchOrigin() {
-        return searchBubble;
+        return fromWorkspace ? workspaceBubble : searchBubble;
     }
 
     void setControlsOpacity(double opacity) {

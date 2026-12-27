@@ -1,4 +1,9 @@
 /* 结果页的常用操作保持在详情底部，滚动命中段落时仍可使用。 */
+.organize-button {
+    -fx-text-fill: #2464bd; -fx-font-size: 13px; -fx-background-color: #f0f5fc;
+    -fx-padding: 6 11; -fx-background-radius: 16;
+}
+.organize-button:hover { -fx-background-color: #e1edff; }
 .file-toolbar .button {
     -fx-background-color: white;
     -fx-text-fill: #37465c;

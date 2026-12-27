@@ -33,6 +33,7 @@ final class SearchResults extends HBox implements AutoCloseable {
     private final Label count = label("0", "count");
     private final Button library = new Button("我的文件库", Icon.line(Icon.FOLDER, 17));
     private final Button order = new Button("最新修改", Icon.line(Icon.DOWN, 15));
+    private final Button organize = new Button("整理");
     private final VBox list = new VBox();
     private final VBox preview = new VBox(14);
     private final Button expand = Icon.button("放大详情", "M4 10V4h6m4 0h6v6M4 14v6h6m4 0h6v-6");
@@ -54,7 +55,9 @@ final class SearchResults extends HBox implements AutoCloseable {
             int current = files.getSelectionModel().getSelectedIndex();
             replaceItems(current < 0 ? 0 : rows.size() - 1 - current, true);
         });
-        var tools = new HBox(headline, order);
+        organize.getStyleClass().add("organize-button");
+        organize.setTooltip(new Tooltip("精确查重、查找相似版本或管理工作区"));
+        var tools = new HBox(4, headline, organize, order);
         tools.setAlignment(Pos.CENTER_LEFT);
         tools.getStyleClass().add("list-title");
         files.setId("file-results");
@@ -114,6 +117,14 @@ final class SearchResults extends HBox implements AutoCloseable {
 
     Button libraryButton() {
         return library;
+    }
+
+    void onOrganize(java.util.function.Consumer<Result> open) {
+        organize.setOnAction(e -> open.accept(files.getSelectionModel().getSelectedItem()));
+    }
+
+    List<Result> rows() {
+        return rows;
     }
 
     void focusList() {
@@ -272,7 +283,7 @@ final class SearchResults extends HBox implements AutoCloseable {
         return DateTimeFormatter.ofPattern(pattern).withZone(ZoneId.systemDefault()).format(instant);
     }
 
-    private static String size(long bytes) {
+    static String size(long bytes) {
         if (bytes < 1024) return bytes + " B";
         double value = bytes / 1024.0;
         String unit = "KB";

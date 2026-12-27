@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.sql.SQLException;
+import java.util.Set;
 import java.util.concurrent.ExecutionException;
 
 public final class FindMe {
@@ -23,10 +24,11 @@ public final class FindMe {
             FindMeDesktop.launchDesktop();
             return;
         }
-        boolean searchDemo = args.length > 0 && args.length <= 2 && "search-demo".equals(args[0]);
-        if (!searchDemo && (args.length != 1 || !("check".equals(args[0]) || "scan-demo".equals(args[0])))) {
-            LOG.warn("命令格式错误，期望 desktop、check、scan-demo 或 search-demo");
-            System.out.println("{\"error\":\"usage: java -jar target/findme.jar desktop|check|scan-demo|search-demo [keywords]\"}");
+        boolean searchDemo = args.length <= 2 && "search-demo".equals(args[0]);
+        boolean single = args.length == 1 && Set.of("check", "scan-demo", "organize-demo").contains(args[0]);
+        if (!searchDemo && !single) {
+            LOG.warn("命令格式错误，期望 desktop、check、scan-demo、organize-demo 或 search-demo");
+            System.out.println("{\"error\":\"usage: java -jar target/findme.jar desktop|check|scan-demo|organize-demo|search-demo [keywords]\"}");
             System.exit(2);
         }
 
@@ -51,6 +53,12 @@ public final class FindMe {
             if ("scan-demo".equals(args[0])) {
                 String summary = ScanDemo.run();
                 LOG.info("临时目录扫描与撤销验证通过 {}", summary);
+                System.out.println(summary);
+                return;
+            }
+            if ("organize-demo".equals(args[0])) {
+                String summary = OrganizeDemo.run();
+                LOG.info("副本、相似版本与工作区验证通过 {}", summary);
                 System.out.println(summary);
                 return;
             }

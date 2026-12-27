@@ -5,6 +5,7 @@ import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
+import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.StackPane;
@@ -13,6 +14,7 @@ import org.findme.desktop.LibrarySearch.Result;
 import org.findme.model.FileMetadata;
 import org.findme.scanner.FileMetadataReader;
 import org.findme.storage.ScanRepository;
+import org.findme.storage.WorkspaceStore;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -126,6 +128,72 @@ class SearchResultsTest {
         }
     }
 
+    @Test
+    void cancellingComparisonAndRefreshingSearchDoNotOverwriteWorkspaceEditor() throws Exception {
+        var repository = new ScanRepository(temp.resolve("data/index.db"));
+        var root = Files.createDirectory(temp.resolve("资料"));
+        var source = new ScanSource(root);
+        var file = FileMetadataReader.read(source, Files.createFile(root.resolve("作业.txt")));
+        var other = FileMetadataReader.read(source, Files.createFile(root.resolve("复习.txt")));
+        repository.replaceFiles(repository.saveSource(source), List.of(file, other));
+        var first = new Result(file, "资料", List.of());
+        var rows = List.of(first, new Result(other, "资料", List.of()));
+        var jobs = new LinkedBlockingQueue<Runnable>();
+        fx(() -> {
+            activeActions = new ResultActions(() -> repository);
+            panel = new OrganizePanel(jobs::add, activeActions, () -> {});
+            new Scene(panel, 800, 520);
+            panel.open(repository, null, rows, first, OrganizePanel.Tab.DUPLICATES);
+            press("开始查重");
+            press("工作区");
+        });
+        try {
+            // 按提交顺序执行，第一项是切页时已取消的查重，第二项是读取工作区。
+            jobs.remove().run();
+            jobs.remove().run();
+            fx(() -> {
+                var name = (TextField) panel.lookup("#workspace-name");
+                name.setText("Java 作业");
+                panel.updated(List.of(first));
+                assertEquals("Java 作业", name.getText());
+                press("新建工作区");
+                panel.updated(List.of(first));
+            });
+            runWriteAndRefresh(jobs);
+            fx(() -> press("加入此工作区"));
+            runWriteAndRefresh(jobs);
+            var store = new WorkspaceStore(repository);
+            long id = store.list().getFirst().id();
+            assertEquals(List.of(file), store.files(id));
+            fx(() -> press("移出工作区"));
+            runWriteAndRefresh(jobs);
+            assertTrue(store.files(id).isEmpty());
+            assertTrue(Files.exists(file.path()));
+        } finally {
+            fx(() -> {
+                panel.close();
+                activeActions.close();
+            });
+        }
+    }
+
+    private void press(String text) {
+        var button = panel.lookupAll(".button").stream()
+                .filter(node -> node instanceof Button b && text.equals(b.getText()))
+                .map(Button.class::cast).findFirst().orElseThrow(() -> new AssertionError(text));
+        assertFalse(button.isDisabled());
+        button.fire();
+    }
+
+    private static void runWriteAndRefresh(LinkedBlockingQueue<Runnable> jobs) throws Exception {
+        jobs.remove().run();
+        var refresh = jobs.poll(5, TimeUnit.SECONDS);
+        assertNotNull(refresh);
+        refresh.run();
+        fx(() -> {}); // 等待界面线程处理完读取结果。
+    }
+
+    private OrganizePanel panel;
     private ResultActions activeActions;
     private SearchResults activeResults;
     private ListView<?> activeList;
