@@ -2,7 +2,7 @@
 
 FindMe 是一个 Windows 本地文档助手。JavaFX 桌面窗口和命令行共用文件名检索、属性筛选和离线正文检索代码。
 
-**当前做到 2.8　索引自动更新。** 窗口打开后即在后台检查已授权并启用的文件夹。运行期间文件变化会自动更新搜索结果，支持手动补查。默认只索引文件信息，正文检索需单独授权。
+**当前做到 2.9　从搜索结果打开与定位文件。** 支持双击打开、在资源管理器中选中文件、复制路径或文件名、键盘操作和系统文件类型图标。启动后自动检查已授权并启用的文件夹。默认只索引文件信息，正文检索需单独授权。
 
 ## 运行桌面窗口
 
@@ -23,6 +23,26 @@ java -jar .\target\findme.jar
 首页 AI 输入框仅作交互演示，不发送、保存或执行任务。复原快照、建立快照和文件管理只保留入口。
 
 内置照片按 [Unsplash 许可](https://unsplash.com/license)使用，分别为 Aditya Chinchure 的[山间静湖](https://unsplash.com/photos/m7CZ2o_3YQA)和 Spencer DeMera 的[远山草坡](https://unsplash.com/photos/6A75BzBaMWU)。
+
+## 操作搜索结果
+
+在[文件查找页](docs/screenshots/search-2.9.png)选择一项结果，可双击、使用右侧详情底部的按钮，或打开[右键菜单](docs/screenshots/menu-2.9.png)。悬停在结果行上可查看完整路径。类型图标取自 Windows 的文件关联，无法取得时显示扩展名。
+
+| 操作 | 快捷键 |
+|---|---|
+| 从搜索框进入结果列表 | ↓ |
+| 切换选中文件，首项再向上返回搜索框 | ↑ / ↓ |
+| 使用系统默认应用打开文件 | Enter |
+| 在资源管理器中打开所在位置并选中文件 | Ctrl+Enter |
+| 复制完整路径 | Ctrl+C |
+| 复制含扩展名的文件名 | Ctrl+Shift+C |
+| 返回搜索框并选中关键词 | Ctrl+F |
+
+文件操作快捷键只在结果列表获得焦点时生效。在输入框中按 Enter 立即搜索，Ctrl+C 仍然复制所选文字。排序时保留当前选择。
+
+**打开前检查**　每次操作都复核当前授权、索引记录、文件属性和可读性。若文件已删除、移动、变更或来源暂停，界面会提示重新选择或刷新。只授予文件信息权限时，FindMe 不索引该文件的正文，仍可由用户主动选择交给外部程序打开。常见程序、脚本和快捷方式会在打开前要求确认，按 Esc 可取消。确认依据扩展名，无法判断文件是否可信。外部程序可能修改原件。
+
+**样例文件**　样例库也能试用打开、定位与复制功能。程序退出时清理临时文件，请勿将编辑后的作业保存在样例目录。若复制作业路径，请切回个人库。
 
 ## 管理文件来源
 
@@ -256,6 +276,10 @@ Get-Content -LiteralPath .\logs\findme.log -Encoding UTF8 -Tail 20
 | [SearchDemoTest.java](src/test/java/org/findme/cli/SearchDemoTest.java) | 验证授权范围和同名报告的命中段落 |
 | [FindMeDesktop.java](src/main/java/org/findme/desktop/FindMeDesktop.java) 与 [界面样式](src/main/resources/org/findme/desktop/findme.css) | 窗口、首页和文件查找页的入口及外观 |
 | [SearchPage.java](src/main/java/org/findme/desktop/SearchPage.java) 与 [LibrarySearch.java](src/main/java/org/findme/desktop/LibrarySearch.java) | 切换库、后台查询、按可用来源筛选、按文件汇总段落 |
+| [SearchResults.java](src/main/java/org/findme/desktop/SearchResults.java) 与 [ResultCell.java](src/main/java/org/findme/desktop/ResultCell.java) | 结果列表、键盘操作、行复用与详情更新 |
+| [ResultActions.java](src/main/java/org/findme/desktop/ResultActions.java) 与 [FileActions.java](src/main/java/org/findme/desktop/FileActions.java) | 操作菜单、确认与提示、权限和属性复核、默认应用及资源管理器 |
+| [FileTypeIcons.java](src/main/java/org/findme/desktop/FileTypeIcons.java) 与 [FileTypeIconsTest.java](src/test/java/org/findme/desktop/FileTypeIconsTest.java) | 异步获取系统文件类型图标，按扩展名缓存 |
+| [FileActionsTest.java](src/test/java/org/findme/desktop/FileActionsTest.java)、[SearchResultsTest.java](src/test/java/org/findme/desktop/SearchResultsTest.java) 与 [LargeSearchTest.java](src/test/java/org/findme/desktop/LargeSearchTest.java) | 同名路径、失效文件、快捷键、大列表末行与过期查询取消 |
 | [SourceManager.java](src/main/java/org/findme/desktop/SourceManager.java) 与 [SourceForm.java](src/main/java/org/findme/desktop/SourceForm.java) | 来源面板、授权表单和排除规则 |
 | [SourceController.java](src/main/java/org/findme/desktop/SourceController.java) 与 [LocalLibrary.java](src/main/java/org/findme/desktop/LocalLibrary.java) | 后台任务与进度、启动检查、授权变更、增量更新与发布 |
 | [SourceWatcher.java](src/main/java/org/findme/scanner/SourceWatcher.java) 与 [FileChanges.java](src/main/java/org/findme/scanner/FileChanges.java) | 监听、合并通知、计算新增修改和移除的路径 |

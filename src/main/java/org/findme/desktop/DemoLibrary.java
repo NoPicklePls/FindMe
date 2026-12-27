@@ -59,6 +59,10 @@ final class DemoLibrary implements AutoCloseable {
         }
     }
 
+    ScanRepository repository() {
+        return repository;
+    }
+
     private void buildIndex() throws IOException, SQLException, ExecutionException, InterruptedException {
         var source = new ScanSource(root, AccessLevel.CONTENT,
                 Map.of(Path.of("课程资料", "归档"), AccessLevel.METADATA), Set.of(), true);

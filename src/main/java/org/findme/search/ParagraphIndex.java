@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
+import java.util.function.BooleanSupplier;
 
 /** 一个扫描版本对应一个 Lucene 目录，一个非空段落对应一条文档。 */
 final class ParagraphIndex {
@@ -153,7 +154,7 @@ final class ParagraphIndex {
     }
 
     static List<ParagraphHit> find(Snapshot snapshot, ScanSource source, Map<String, FileMetadata> candidates,
-                                   Query query, String keywords) throws IOException {
+                                   Query query, String keywords, BooleanSupplier cancelled) throws IOException {
         if (candidates.isEmpty() || Files.notExists(snapshot.directory())) {
             return List.of();
         }
@@ -169,7 +170,7 @@ final class ParagraphIndex {
                 var fields = searcher.storedFields();
                 ScoreDoc after = null;
                 while (true) {
-                    if (Thread.currentThread().isInterrupted()) {
+                    if (Thread.currentThread().isInterrupted() || cancelled.getAsBoolean()) {
                         throw new CancellationException("查询已取消");
                     }
                     var page = searcher.searchAfter(after, query, 128).scoreDocs;
@@ -185,6 +186,7 @@ final class ParagraphIndex {
                         }
                         // 每个命中文件只检查一次属性。变更、删除或无法访问时隐藏该文件的所有段落。
                         if (checked.add(path)) {
+                            if (cancelled.getAsBoolean()) throw new CancellationException("查询已取消");
                             try {
                                 ContentReader.checkUnchanged(source, file);
                             } catch (IOException | SecurityException e) {

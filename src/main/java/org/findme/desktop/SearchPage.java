@@ -8,20 +8,23 @@ import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.util.Duration;
+import org.findme.storage.ScanRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.util.List;
 import java.util.Set;
-import java.util.stream.Collectors;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.stream.Collectors;
 
 /** 检索和扫描在不同线程执行。用户库与样例库从不共用数据库。 */
 final class SearchPage extends StackPane implements AutoCloseable {
@@ -30,12 +33,13 @@ final class SearchPage extends StackPane implements AutoCloseable {
     private final VBox content = new VBox();
     private final ComboBox<String> scope = new ComboBox<>();
     private final SearchFilters filters = new SearchFilters();
-    private final SearchResults results = new SearchResults();
+    private final ResultActions actions = new ResultActions(this::repository);
+    private final SearchResults results = new SearchResults(actions, this::focusInput);
     private final PauseTransition delay = new PauseTransition(Duration.millis(200));
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final SourceController sources;
     private final SourceManager manager;
-    private DemoLibrary examples;
+    private volatile DemoLibrary examples;
     private volatile long revision;
     private boolean demo;
     private boolean syncing;
@@ -43,6 +47,7 @@ final class SearchPage extends StackPane implements AutoCloseable {
 
     SearchPage(WindowFrame frame, Runnable back, SourceController sources, CloseBehavior closeBehavior) {
         getStyleClass().add("search-page");
+        getStylesheets().add(getClass().getResource("file-actions.css").toExternalForm());
         var home = Icon.button("返回 FindMe 首页", "M15 5l-7 7 7 7");
         home.setText("FindMe");
         home.getStyleClass().add("brand");
@@ -58,10 +63,10 @@ final class SearchPage extends StackPane implements AutoCloseable {
         this.sources = sources;
         manager = new SourceManager(sources, closeBehavior, this::setDemo, this::focusInput);
         getChildren().add(manager);
-        content.disableProperty().bind(manager.visibleProperty());
+        actions.attach(this, content, manager);
         results.libraryButton().setOnAction(e -> manager.open(demo));
         setOnKeyPressed(event -> {
-            if (manager.isVisible()) return;
+            if (manager.isVisible() || actions.confirming()) return;
             if (event.getCode() == KeyCode.ESCAPE && !results.collapse()) back.run();
             if (event.isShortcutDown() && event.getCode() == KeyCode.F) focusInput();
         });
@@ -70,6 +75,13 @@ final class SearchPage extends StackPane implements AutoCloseable {
         query.textProperty().addListener((o, old, value) -> schedule());
         scope.valueProperty().addListener((o, old, value) -> schedule());
         query.setOnAction(event -> search());
+        query.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
+            if (event.getCode() == KeyCode.DOWN && !event.isShortcutDown() && !event.isAltDown()) {
+                if (delay.getStatus() == javafx.animation.Animation.Status.RUNNING) search();
+                results.focusList();
+                event.consume();
+            }
+        });
         results.message("正在打开个人文件库…");
         sources.observe(this::catalogChanged, this::progress);
     }
@@ -77,6 +89,11 @@ final class SearchPage extends StackPane implements AutoCloseable {
     void focusInput() {
         query.requestFocus();
         query.selectAll();
+    }
+
+    private ScanRepository repository() {
+        if (demo) return examples == null ? null : examples.repository();
+        return sources.library() == null || !sources.problem().isEmpty() ? null : sources.library().repository();
     }
 
     private void setDemo(boolean enabled) {
@@ -184,7 +201,8 @@ final class SearchPage extends StackPane implements AutoCloseable {
             try {
                 if (sample && examples == null) examples = DemoLibrary.open();
                 var rows = sample ? examples.search(text, mode, filter, location)
-                        : LibrarySearch.personal(sources.library(), text, mode, filter, location);
+                        : LibrarySearch.personal(sources.library(), text, mode, filter, location,
+                                () -> request != revision);
                 Platform.runLater(() -> {
                     // 快速连续输入时，不让较早提交的结果覆盖当前查询。
                     if (revision != request) return;
@@ -195,6 +213,8 @@ final class SearchPage extends StackPane implements AutoCloseable {
                         results.message("来源已暂停或离线，请检查文件来源");
                     } else results.show(rows);
                 });
+            } catch (CancellationException ignored) {
+                // 用户已修改搜索条件，后续任务会更新界面。
             } catch (Exception e) {
                 if (e instanceof InterruptedException) Thread.currentThread().interrupt();
                 LOG.error("桌面离线查询失败", e);
@@ -209,6 +229,8 @@ final class SearchPage extends StackPane implements AutoCloseable {
     public void close() {
         delay.stop();
         revision++;
+        results.close();
+        actions.close();
         worker.execute(() -> {
             try {
                 if (examples != null) examples.close();

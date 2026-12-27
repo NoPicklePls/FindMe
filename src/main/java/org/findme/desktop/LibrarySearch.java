@@ -9,9 +9,10 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.sql.SQLException;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.concurrent.CancellationException;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -29,6 +30,12 @@ final class LibrarySearch {
 
     static List<Result> personal(LocalLibrary library, String text, Scope scope,
                                  SearchFilter filter, String location) throws SQLException, IOException {
+        return personal(library, text, scope, filter, location, () -> false);
+    }
+
+    static List<Result> personal(LocalLibrary library, String text, Scope scope, SearchFilter filter,
+                                 String location, BooleanSupplier cancelled) throws SQLException, IOException {
+        if (cancelled.getAsBoolean()) throw new CancellationException("查询已取消");
         var sources = library.sources().stream()
                 .filter(source -> !source.paused() && source.online())
                 .filter(source -> location.isEmpty() || location.equals(source.name()))
@@ -36,7 +43,7 @@ final class LibrarySearch {
         if (sources.isEmpty()) return List.of();
 
         var ids = sources.stream().map(LocalLibrary.Source::id).collect(Collectors.toSet());
-        return query(new SearchService(library.repository(), ids), text, scope, filter, parent -> {
+        return query(new SearchService(library.repository(), ids, cancelled), text, scope, filter, parent -> {
             for (var source : sources) {
                 var root = source.config().root();
                 if (parent.equals(root)) return source.name();
@@ -45,29 +52,33 @@ final class LibrarySearch {
                 }
             }
             return null;
-        });
+        }, cancelled);
     }
 
     static List<Result> query(SearchService search, String text, Scope scope, SearchFilter filter,
                               Function<Path, String> folderLabel) throws IOException, SQLException {
-        var grouped = new HashMap<FileMetadata, List<ParagraphHit>>();
-        if (text.isBlank() || scope != Scope.CONTENT) {
-            for (var file : search.byName(text, filter)) {
-                grouped.put(file, new ArrayList<>());
-            }
-        }
-        if (!text.isBlank() && scope != Scope.NAME) {
-            for (var hit : search.byContent(text, "", filter)) {
-                grouped.computeIfAbsent(hit.file(), key -> new ArrayList<>()).add(hit);
-            }
-        }
+        return query(search, text, scope, filter, folderLabel, () -> false);
+    }
+
+    private static List<Result> query(SearchService search, String text, Scope scope, SearchFilter filter,
+                                      Function<Path, String> folderLabel, BooleanSupplier cancelled)
+            throws IOException, SQLException {
+        // 服务层已经按修改时间与路径排好序。同一目录的显示名称每轮只计算一次。
+        var folders = new HashMap<Path, String>();
         var results = new ArrayList<Result>();
-        grouped.forEach((file, hits) -> {
-            String folder = folderLabel.apply(file.path().getParent());
-            if (folder != null) results.add(new Result(file, folder, hits));
-        });
-        results.sort(Comparator.comparing((Result row) -> row.file().lastModifiedTime()).reversed()
-                .thenComparing(row -> row.file().path()));
+        if (text.isBlank() || scope == Scope.NAME) {
+            for (var file : search.byName(text, filter)) {
+                if (cancelled.getAsBoolean()) throw new CancellationException("查询已取消");
+                String folder = folders.computeIfAbsent(file.path().getParent(), folderLabel);
+                if (folder != null) results.add(new Result(file, folder, List.of()));
+            }
+        } else {
+            for (var match : search.matchingFiles(text, filter, scope == Scope.ALL)) {
+                if (cancelled.getAsBoolean()) throw new CancellationException("查询已取消");
+                String folder = folders.computeIfAbsent(match.file().path().getParent(), folderLabel);
+                if (folder != null) results.add(new Result(match.file(), folder, match.hits()));
+            }
+        }
         return List.copyOf(results);
     }
 }

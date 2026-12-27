@@ -1,5 +1,6 @@
 package org.findme.desktop;
 
+import javafx.collections.FXCollections;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -7,20 +8,27 @@ import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tooltip;
+import javafx.scene.control.skin.ListViewSkin;
+import javafx.scene.control.skin.VirtualFlow;
+import javafx.scene.input.ContextMenuEvent;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
+import org.findme.desktop.FileActions.Action;
 import org.findme.desktop.LibrarySearch.Result;
 
 import java.time.Instant;
-import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
 
 /** 左边每个文件一行，右边只展示检索服务返回的属性与段落。 */
-final class SearchResults extends HBox {
+final class SearchResults extends HBox implements AutoCloseable {
+    private final FileTypeIcons icons = new FileTypeIcons();
+    private final ResultActions actions;
     private final ListView<Result> files = new ListView<>();
     private final Label count = label("0", "count");
     private final Button library = new Button("我的文件库", Icon.line(Icon.FOLDER, 17));
@@ -29,8 +37,11 @@ final class SearchResults extends HBox {
     private final VBox preview = new VBox(14);
     private final Button expand = Icon.button("放大详情", "M4 10V4h6m4 0h6v6M4 14v6h6m4 0h6v-6");
     private boolean newestFirst = true;
+    private boolean replacing;
+    private List<Result> rows = List.of();
 
-    SearchResults() {
+    SearchResults(ResultActions actions, Runnable focusInput) {
+        this.actions = actions;
         getStyleClass().add("results");
         var headline = new HBox(9, label("搜索结果", "heading"), count);
         headline.setAlignment(Pos.CENTER_LEFT);
@@ -40,17 +51,28 @@ final class SearchResults extends HBox {
             newestFirst = !newestFirst;
             order.setText(newestFirst ? "最新修改" : "最早修改");
             order.setGraphic(Icon.line(newestFirst ? Icon.DOWN : Icon.UP, 15));
-            var selected = files.getSelectionModel().getSelectedItem();
-            var rows = List.copyOf(files.getItems());
-            files.getItems().setAll(rows.reversed());
-            files.getSelectionModel().select(selected);
-            if (selected != null) files.scrollTo(selected);
+            int current = files.getSelectionModel().getSelectedIndex();
+            replaceItems(current < 0 ? 0 : rows.size() - 1 - current, true);
         });
         var tools = new HBox(headline, order);
         tools.setAlignment(Pos.CENTER_LEFT);
         tools.getStyleClass().add("list-title");
-        files.setCellFactory(view -> new FileRow());
-        files.getSelectionModel().selectedItemProperty().addListener((o, old, row) -> details(row));
+        files.setId("file-results");
+        files.setAccessibleText("搜索结果");
+        files.setFixedCellSize(76);
+        files.setCellFactory(view -> new ResultCell(icons, actions));
+        files.setSkin(new ResultListSkin(files));
+        files.getSelectionModel().selectedItemProperty().addListener((o, old, row) -> {
+            if (!replacing) details(row);
+        });
+        files.addEventFilter(KeyEvent.KEY_PRESSED, event -> keyboard(event, focusInput));
+        files.addEventFilter(ContextMenuEvent.CONTEXT_MENU_REQUESTED, event -> {
+            var selected = files.getSelectionModel().getSelectedItem();
+            if (event.isKeyboardTrigger() && selected != null) {
+                actions.menu(selected, false).show(files, event.getScreenX(), event.getScreenY());
+                event.consume();
+            }
+        });
         VBox.setVgrow(files, Priority.ALWAYS);
         library.getStyleClass().add("library-link");
         library.setAccessibleText("管理文件来源");
@@ -72,8 +94,48 @@ final class SearchResults extends HBox {
         getChildren().addAll(list, preview);
     }
 
+    private static final class ResultListSkin extends ListViewSkin<Result> {
+        ResultListSkin(ListView<Result> files) {
+            super(files);
+        }
+
+        @Override
+        protected VirtualFlow<ListCell<Result>> createVirtualFlow() {
+            return new VirtualFlow<>() {
+                @Override
+                public void scrollToTop(int index) {
+                    // 直接定位到列表末端，避免 JavaFX 21 在大列表中按行估算时停在倒数第二项。
+                    if (index > 0 && index == getCellCount() - 1) setPosition(1);
+                    else super.scrollToTop(index);
+                }
+            };
+        }
+    }
+
     Button libraryButton() {
         return library;
+    }
+
+    void focusList() {
+        collapse();
+        files.requestFocus();
+        if (!rows.isEmpty()) {
+            files.getSelectionModel().selectFirst();
+            files.scrollTo(0);
+        }
+    }
+
+    private void keyboard(KeyEvent event, Runnable focusInput) {
+        var row = files.getSelectionModel().getSelectedItem();
+        if (event.isAltDown()) return;
+        if (event.getCode() == KeyCode.UP && files.getSelectionModel().getSelectedIndex() <= 0) {
+            focusInput.run();
+        } else if (row != null && event.getCode() == KeyCode.ENTER) {
+            actions.execute(row, event.isShortcutDown() ? Action.REVEAL : Action.OPEN);
+        } else if (row != null && event.isShortcutDown() && event.getCode() == KeyCode.C) {
+            actions.execute(row, event.isShiftDown() ? Action.COPY_NAME : Action.COPY_PATH);
+        } else return;
+        event.consume();
     }
 
     void welcome(Runnable add, Runnable demo) {
@@ -93,8 +155,10 @@ final class SearchResults extends HBox {
     }
 
     void message(String text) {
+        actions.hideMenu();
         files.setPlaceholder(label(text, "secondary"));
-        files.getItems().clear();
+        rows = List.of();
+        files.setItems(FXCollections.emptyObservableList());
         count.setText("0");
         order.setDisable(true);
         collapse();
@@ -103,22 +167,46 @@ final class SearchResults extends HBox {
 
     void show(List<Result> rows) {
         files.setPlaceholder(label("没有匹配的文件", "secondary"));
+        this.rows = rows;
         var ordered = newestFirst ? rows : rows.reversed();
         var selected = files.getSelectionModel().getSelectedItem();
-        // 后台同步时不要把用户正在看的文档切回第一项。
-        if (selected != null && files.getItems().equals(ordered)) return;
-        files.getItems().setAll(ordered);
         count.setText(Integer.toString(rows.size()));
         order.setDisable(rows.size() < 2);
         if (rows.isEmpty()) {
+            files.setItems(FXCollections.emptyObservableList());
             collapse();
             preview.getChildren().setAll(label("试试其他关键词或调整筛选条件", "secondary"));
         } else {
-            var current = selected == null ? null : ordered.stream()
-                    .filter(r -> r.file().path().equals(selected.file().path())).findFirst().orElse(null);
-            files.getSelectionModel().select(current == null ? ordered.getFirst() : current);
-            if (current == null) files.scrollTo(0);
+            // 后台更新时优先保持当前选项，文件已移除再选第一项。
+            int index = files.getSelectionModel().getSelectedIndex();
+            if (selected != null && (index < 0 || index >= ordered.size()
+                    || !ordered.get(index).file().path().equals(selected.file().path()))) {
+                index = -1;
+                for (int i = 0; i < ordered.size(); i++) {
+                    if (ordered.get(i).file().path().equals(selected.file().path())) {
+                        index = i;
+                        break;
+                    }
+                }
+            }
+            replaceItems(Math.max(0, index), index < 0);
         }
+    }
+
+    private void replaceItems(int index, boolean scroll) {
+        var old = files.getSelectionModel().getSelectedItem();
+        replacing = true;
+        try {
+            // 后台已生成不可变列表。这里只换视图，排序也无需复制全部结果。
+            files.getSelectionModel().clearSelection();
+            files.setItems(FXCollections.observableList(newestFirst ? rows : rows.reversed()));
+            files.getSelectionModel().select(index);
+            if (scroll) files.scrollTo(index);
+        } finally {
+            replacing = false;
+        }
+        var selected = files.getSelectionModel().getSelectedItem();
+        if (old == null || !old.equals(selected)) details(selected);
     }
 
     boolean collapse() {
@@ -165,6 +253,7 @@ final class SearchResults extends HBox {
                 + "    ·    " + date(file.lastModifiedTime(), "yyyy-MM-dd  HH:mm") + " 修改", "secondary");
         preview.getChildren().addAll(header, scroll);
         if (!hits.isEmpty()) preview.getChildren().add(footer);
+        preview.getChildren().add(actions.toolbar(row));
     }
 
     private static HBox info(String title, String value) {
@@ -184,38 +273,22 @@ final class SearchResults extends HBox {
     }
 
     private static String size(long bytes) {
-        return bytes < 1024 ? bytes + " B" : String.format(Locale.ROOT, "%.1f KB", bytes / 1024.0);
+        if (bytes < 1024) return bytes + " B";
+        double value = bytes / 1024.0;
+        String unit = "KB";
+        if (value >= 1024) {
+            value /= 1024;
+            unit = "MB";
+        }
+        if (value >= 1024) {
+            value /= 1024;
+            unit = "GB";
+        }
+        return String.format(Locale.ROOT, "%.1f %s", value, unit);
     }
 
-    private static final class FileRow extends ListCell<Result> {
-        @Override
-        protected void updateItem(Result row, boolean empty) {
-            super.updateItem(row, empty);
-            if (empty || row == null) {
-                setGraphic(null);
-                setAccessibleText(null);
-                return;
-            }
-            var file = row.file();
-            String extension = file.extension().toUpperCase(Locale.ROOT);
-            var icon = label(extension.isBlank() ? "FILE" : extension, "file-icon");
-            icon.setMaxWidth(36);
-            if (extension.equals("PDF") || extension.equals("DOCX")) icon.getStyleClass().add(file.extension());
-            var path = label(row.folder(), "secondary");
-            path.setTooltip(new Tooltip(file.path().getParent().toString()));
-            path.setGraphic(Icon.line(Icon.FOLDER, 14));
-            var name = new VBox(5, label(file.fileName(), "file-title"), path);
-            name.setMinWidth(0);
-            HBox.setHgrow(name, Priority.ALWAYS);
-            var modified = file.lastModifiedTime();
-            boolean today = modified.atZone(ZoneId.systemDefault()).toLocalDate().equals(LocalDate.now());
-            var time = label(date(modified, today ? "HH:mm" : "MM-dd"), "secondary");
-            time.setMinWidth(USE_PREF_SIZE);
-            var line = new HBox(12, icon, name, time);
-            line.setAlignment(Pos.CENTER_LEFT);
-            line.prefWidthProperty().bind(widthProperty().subtract(26));
-            setAccessibleText(file.fileName() + "，" + row.folder());
-            setGraphic(line);
-        }
+    @Override
+    public void close() {
+        icons.close();
     }
 }

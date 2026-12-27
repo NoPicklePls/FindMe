@@ -23,6 +23,8 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
+import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 
 /** SQLite 中的来源、授权规则和最近一次成功写入的文件属性。 */
 public final class ScanRepository {
@@ -458,7 +460,36 @@ public final class ScanRepository {
         }
     }
 
+    /** 单项操作按联合主键核对当前记录，不载入整个来源的文件列表。 */
+    public boolean isIndexed(long id, FileMetadata file) throws SQLException {
+        try (var connection = open()) {
+            var source = findSource(connection, id);
+            if (source == null || AccessPolicy.forFile(source, file.path()) == AccessLevel.NONE) {
+                return false;
+            }
+            try (var query = connection.prepareStatement("""
+                    SELECT 1 FROM indexed_files WHERE source_id = ? AND path = ?
+                        AND size_bytes = ? AND created_at = ? AND modified_at = ?
+                    """)) {
+                query.setLong(1, id);
+                query.setString(2, relativeFile(source, file.path()));
+                query.setLong(3, file.sizeBytes());
+                query.setString(4, file.creationTime().toString());
+                query.setString(5, file.lastModifiedTime().toString());
+                try (var row = query.executeQuery()) {
+                    return row.next();
+                }
+            }
+        }
+    }
+
     public List<FileMetadata> files(long id) throws SQLException {
+        return files(id, name -> true, () -> false);
+    }
+
+    /** 先检查授权和文件名，再为命中项还原时间、大小等信息。 */
+    public List<FileMetadata> files(long id, Predicate<String> matchesName, BooleanSupplier cancelled)
+            throws SQLException {
         try (var connection = open()) {
             ScanSource source = findSource(connection, id);
             if (source == null || source.level() == AccessLevel.NONE) {
@@ -469,9 +500,14 @@ public final class ScanRepository {
                     "SELECT * FROM indexed_files WHERE source_id = ? ORDER BY path")) {
                 query.setLong(1, id);
                 try (var rows = query.executeQuery()) {
+                    int count = 0;
                     while (rows.next()) {
+                        if (count++ % 128 == 0 && (Thread.currentThread().isInterrupted() || cancelled.getAsBoolean())) {
+                            throw new CancellationException("查询已取消");
+                        }
                         Path path = source.root().resolve(rows.getString("path")).normalize();
-                        if (AccessPolicy.forFile(source, path) != AccessLevel.NONE) {
+                        if (AccessPolicy.forFile(source, path) != AccessLevel.NONE
+                                && matchesName.test(path.getFileName().toString())) {
                             files.add(FileMetadata.of(path, rows.getLong("size_bytes"),
                                     Instant.parse(rows.getString("created_at")),
                                     Instant.parse(rows.getString("modified_at"))));

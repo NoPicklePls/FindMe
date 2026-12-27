@@ -1,0 +1,36 @@
+/* 结果页的常用操作保持在详情底部，滚动命中段落时仍可使用。 */
+.file-toolbar .button {
+    -fx-background-color: white;
+    -fx-text-fill: #37465c;
+    -fx-padding: 8 14;
+    -fx-min-height: 36;
+    -fx-font-size: 13px;
+    -fx-background-radius: 18;
+}
+.file-toolbar .button:hover { -fx-background-color: #e6ebf2; }
+.file-toolbar .file-open { -fx-background-color: #2468ce; -fx-text-fill: white; }
+.file-toolbar .file-open:hover { -fx-background-color: #1656b6; }
+.file-toolbar .file-open .glyph { -fx-stroke: white; }
+.file-toolbar .file-copy { -fx-padding: 8 9; }
+.file-notice {
+    -fx-alignment: center;
+    -fx-background-color: rgba(31,43,61,0.96);
+    -fx-text-fill: white;
+    -fx-background-radius: 18;
+    -fx-padding: 10 18;
+    -fx-font-size: 13px;
+    -fx-effect: dropshadow(gaussian, rgba(21,33,51,0.13), 18, 0.1, 0, 4);
+}
+.file-menu {
+    -fx-background-color: white;
+    -fx-background-radius: 14;
+    -fx-padding: 6;
+    -fx-effect: dropshadow(gaussian, rgba(20,35,55,0.18), 18, 0.12, 0, 4);
+}
+.file-menu .menu-item { -fx-padding: 8 12; -fx-background-radius: 9; }
+.file-menu .menu-item .label { -fx-font-size: 13px; -fx-text-fill: #26344a; }
+.file-menu .menu-item .file-key { -fx-font-size: 12px; -fx-text-fill: #64748b; }
+.file-menu .menu-item:focused { -fx-background-color: #e9f2ff; }
+.file-menu .menu-item:focused .label { -fx-text-fill: #175dbf; }
+.file-menu .separator { -fx-padding: 3 8; }
+.file-menu .separator .line { -fx-border-color: #e6ebf2 transparent transparent transparent; }
