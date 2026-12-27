@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -144,12 +145,15 @@ final class LocalLibrary implements AutoCloseable {
                 boolean rebuild = force || previous == null
                         || (profile.updated() == null && !unfinished.containsKey(id))
                         || (content && !search.reusable(previous));
-                var changes = FileChanges.collect(config, repository.files(id), notices,
-                        unfinished.getOrDefault(id, List.of()), rebuild,
+                var previousFailures = unfinished.getOrDefault(id, List.of());
+                var changes = FileChanges.collect(config, repository.files(id), notices, previousFailures, rebuild,
                         count -> progress.accept("已扫描 " + count + " 个文件"));
                 var failures = new ArrayList<>(changes.failures());
                 int indexed = 0;
-                if (rebuild || !changes.changed().isEmpty() || !changes.removed().isEmpty()) {
+                // 上次失败的路径可能已经消失。此时没有旧索引行可删，仍需发布复查结果以更新工作区。
+                boolean retried = !previousFailures.isEmpty()
+                        && !new HashSet<>(changes.failures()).containsAll(previousFailures);
+                if (rebuild || retried || !changes.changed().isEmpty() || !changes.removed().isEmpty()) {
                     if (content) {
                         progress.accept(rebuild ? "正在建立正文索引" : "正在更新正文索引");
                         requireActive(id);
@@ -161,7 +165,8 @@ final class LocalLibrary implements AutoCloseable {
                     // 设备在扫描期间断开时保留上次成功的记录。
                     ScanService.checkRoot(config.root());
                     requireActive(id);
-                    if (!repository.publish(next, changes.changed(), changes.removed())) {
+                    var checked = rebuild || notices.isEmpty() ? Set.of(config.root()) : notices;
+                    if (!repository.publish(next, changes.changed(), changes.removed(), checked, changes.failures())) {
                         throw new CancellationException("刷新期间授权或索引版本已变更");
                     }
                 } else if (!next.isCurrent()) {

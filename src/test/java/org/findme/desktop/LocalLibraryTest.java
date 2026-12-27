@@ -2,6 +2,7 @@ package org.findme.desktop;
 
 import org.findme.access.ScanSource;
 import org.findme.search.SearchService;
+import org.findme.storage.WorkspaceStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -113,6 +114,42 @@ class LocalLibraryTest {
             assertTrue(search.byContent("高数").isEmpty());
             assertEquals(1, search.byName("复习").size());
             assertEquals("高数笔记", Files.readString(note));
+        }
+    }
+
+    @Test
+    void failedWorkspacePathsSurviveUnrelatedNoticesUntilIndividuallyRechecked() throws Exception {
+        var folder = Files.createDirectory(root.resolve("临时不可访问"));
+        var kept = Files.createFile(folder.resolve("保留"));
+        var removed = Files.createFile(folder.resolve("移除"));
+        try (var library = new LocalLibrary(db)) {
+            long id = library.add("资料", new ScanSource(root));
+            library.refresh(id, text -> {});
+            var workspaces = new WorkspaceStore(library.repository());
+            long space = workspaces.create("课程").id();
+            for (var file : library.repository().files(id)) assertTrue(workspaces.add(space, file));
+
+            // 暂时把上级目录换成普通文件。局部核对会发现上级无法遍历，避免依赖系统权限。
+            var backup = Files.move(folder, temp.resolve("暂存"));
+            Files.createFile(folder);
+            var failed = library.update(id, Set.of(kept, removed), false, text -> {});
+            assertEquals(2, failed.failures().size());
+            assertTrue(workspaces.files(space).isEmpty());
+            var unrelated = Files.createFile(root.resolve("其他资料"));
+            library.update(id, Set.of(unrelated), false, text -> {});
+            assertTrue(workspaces.files(space).isEmpty());
+
+            Files.delete(folder);
+            Files.move(backup, folder);
+            Files.delete(removed);
+            // 失败时已移除了索引记录。这次核对确认文件消失，变更列表为空也应解除关联。
+            var checked = library.update(id, Set.of(removed), false, text -> {});
+            assertEquals(0, checked.removed());
+            assertEquals(1, checked.failures().size());
+            Files.createFile(removed);
+            library.refresh(id, text -> {});
+            assertEquals(1, workspaces.files(space).size());
+            assertEquals(kept, workspaces.files(space).getFirst().path());
         }
     }
 

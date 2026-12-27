@@ -2,7 +2,9 @@ package org.findme.scanner;
 
 import org.findme.access.AccessLevel;
 import org.findme.access.ScanSource;
+import org.findme.model.ScanResult;
 import org.findme.storage.ScanRepository;
+import org.findme.storage.WorkspaceStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -13,6 +15,7 @@ import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.sql.DriverManager;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
@@ -57,6 +60,33 @@ class ScanServiceTest {
         try (var reopened = new ScanService(new ScanRepository(database))) {
             assertEquals(1, reopened.files(id).size());
             assertEquals(kept, reopened.files(id).getFirst().path());
+        }
+    }
+
+    @Test
+    void partialScanKeepsOnlyUnconfirmedWorkspaceLinksUntilRecovery() throws Exception {
+        Path folder = Files.createDirectories(source.root().resolve("课程资料/初稿"));
+        Path report = Files.createFile(folder.resolve("报告"));
+        Path removed = Files.createFile(source.root().resolve("已删除"));
+        var workspaces = new WorkspaceStore(repository);
+        long space = workspaces.create("课程").id();
+        long id = repository.saveSource(source);
+        try (var service = new ScanService(repository)) {
+            service.refresh(id).get(10, SECONDS);
+            for (var file : service.files(id)) assertTrue(workspaces.add(space, file));
+        }
+        Files.delete(removed);
+        var failure = new ScanResult.Failure(folder.getParent(), "模拟子目录访问失败");
+        try (var partial = new ScanService(repository,
+                ignored -> new ScanResult(List.of(), List.of(), List.of(failure)))) {
+            assertEquals(List.of(failure), partial.refresh(id).get(10, SECONDS).failures());
+            assertTrue(workspaces.files(space).isEmpty());
+        }
+        Files.createFile(removed);
+        try (var service = new ScanService(repository)) {
+            service.refresh(id).get(10, SECONDS);
+            assertEquals(1, workspaces.files(space).size());
+            assertEquals(report, workspaces.files(space).getFirst().path());
         }
     }
 

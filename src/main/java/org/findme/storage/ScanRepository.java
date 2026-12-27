@@ -4,6 +4,7 @@ import org.findme.access.AccessLevel;
 import org.findme.access.AccessPolicy;
 import org.findme.access.ScanSource;
 import org.findme.model.FileMetadata;
+import org.findme.model.ScanResult;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -76,6 +77,7 @@ public final class ScanRepository {
                         version TEXT NOT NULL UNIQUE
                     )
                     """);
+            WorkspaceStore.initialize(sql);
         }
     }
 
@@ -226,6 +228,7 @@ public final class ScanRepository {
 
     private long saveSource(Connection connection, List<Path> obsolete, ScanSource source, boolean adding)
             throws SQLException {
+        List<WorkspaceStore.Link> links = List.of();
         for (var entry : readSources(connection).entrySet()) {
             ScanSource previous = entry.getValue();
             if (adding && source.root().equals(previous.root())) {
@@ -235,6 +238,8 @@ public final class ScanRepository {
                 return entry.getKey();
             }
             if (source.root().equals(previous.root())) {
+                // 同一来源修改规则会换编号。仅在本次事务内保留工作区关联，撤销来源不走此分支。
+                links = WorkspaceStore.links(connection, entry.getKey());
                 deleteSource(connection, entry.getKey(), obsolete);
             } else if (source.root().startsWith(previous.root()) || previous.root().startsWith(source.root())) {
                 throw new IllegalArgumentException("来源不能相互包含，请在已有来源中设置子目录权限");
@@ -267,6 +272,7 @@ public final class ScanRepository {
             }
             rule.executeBatch();
         }
+        WorkspaceStore.restore(connection, id, source, links);
         return id;
     }
 
@@ -278,13 +284,18 @@ public final class ScanRepository {
         }
     }
 
-    /** 外键级联只清除该来源的规则及文件属性，磁盘原件不参与此操作。 */
+    /** 外键级联清除该来源的规则、文件属性与工作区关联，磁盘原件不参与此操作。 */
     public boolean revoke(long id) throws SQLException {
         return transaction((connection, obsolete) -> deleteSource(connection, id, obsolete));
     }
 
     /** 本次扫描成功后整批替换。新结果为空时同步清空该来源的旧记录。 */
     public boolean replaceFiles(long id, List<FileMetadata> files) throws SQLException {
+        return replaceFiles(id, files, List.of());
+    }
+
+    public boolean replaceFiles(long id, List<FileMetadata> files, List<ScanResult.Failure> failures)
+            throws SQLException {
         return transaction((connection, obsolete) -> {
             ScanSource source = findSource(connection, id);
             if (source == null || source.level() == AccessLevel.NONE) {
@@ -295,6 +306,7 @@ public final class ScanRepository {
                 delete.executeUpdate();
             }
             writeFiles(connection, id, source, files, false);
+            WorkspaceStore.pruneMissing(connection, id, source.root(), Set.of(source.root()), failures);
             // 文件列表和索引版本一起生效。即使扫描为空，也不能复用上轮正文。
             switchVersion(connection, obsolete, id, UUID.randomUUID().toString());
             return true;
@@ -354,8 +366,14 @@ public final class ScanRepository {
     }
 
     /** 按绝对路径删除和更新记录，与切换索引版本一起提交。相同基线只能发布一次。 */
-    public synchronized boolean publish(Snapshot next, List<FileMetadata> changed, Set<Path> removed)
+    public boolean publish(Snapshot next, List<FileMetadata> changed, Set<Path> removed)
             throws SQLException {
+        return publish(next, changed, removed, removed, List.of());
+    }
+
+    /** checked 是实际扫描的范围。索引可以移除暂时无法读取的文件，工作区仍为其保留关联。 */
+    public synchronized boolean publish(Snapshot next, List<FileMetadata> changed, Set<Path> removed,
+                                        Set<Path> checked, List<ScanResult.Failure> failures) throws SQLException {
         if (!next.pendingFor(this)) return false;
         boolean published = transaction((connection, obsolete) -> {
             long id = next.id;
@@ -371,6 +389,7 @@ public final class ScanRepository {
                 delete.executeBatch();
             }
             writeFiles(connection, id, source, changed, true);
+            WorkspaceStore.pruneMissing(connection, id, source.root(), checked, failures);
             switchVersion(connection, obsolete, id, next.version);
             return true;
         });
@@ -463,22 +482,26 @@ public final class ScanRepository {
     /** 单项操作按联合主键核对当前记录，不载入整个来源的文件列表。 */
     public boolean isIndexed(long id, FileMetadata file) throws SQLException {
         try (var connection = open()) {
-            var source = findSource(connection, id);
-            if (source == null || AccessPolicy.forFile(source, file.path()) == AccessLevel.NONE) {
-                return false;
-            }
-            try (var query = connection.prepareStatement("""
-                    SELECT 1 FROM indexed_files WHERE source_id = ? AND path = ?
-                        AND size_bytes = ? AND created_at = ? AND modified_at = ?
-                    """)) {
-                query.setLong(1, id);
-                query.setString(2, relativeFile(source, file.path()));
-                query.setLong(3, file.sizeBytes());
-                query.setString(4, file.creationTime().toString());
-                query.setString(5, file.lastModifiedTime().toString());
-                try (var row = query.executeQuery()) {
-                    return row.next();
-                }
+            return isIndexed(connection, id, file);
+        }
+    }
+
+    boolean isIndexed(Connection connection, long id, FileMetadata file) throws SQLException {
+        var source = findSource(connection, id);
+        if (source == null || AccessPolicy.forFile(source, file.path()) == AccessLevel.NONE) {
+            return false;
+        }
+        try (var query = connection.prepareStatement("""
+                SELECT 1 FROM indexed_files WHERE source_id = ? AND path = ?
+                    AND size_bytes = ? AND created_at = ? AND modified_at = ?
+                """)) {
+            query.setLong(1, id);
+            query.setString(2, relativeFile(source, file.path()));
+            query.setLong(3, file.sizeBytes());
+            query.setString(4, file.creationTime().toString());
+            query.setString(5, file.lastModifiedTime().toString());
+            try (var row = query.executeQuery()) {
+                return row.next();
             }
         }
     }
@@ -520,12 +543,12 @@ public final class ScanRepository {
     }
 
     @FunctionalInterface
-    private interface Change<T> {
+    interface Change<T> {
         T apply(Connection connection, List<Path> obsolete) throws SQLException;
     }
 
     // 单个仓库串行写入。删除旧数据和保存新数据必须同时成功或同时回滚。
-    private synchronized <T> T transaction(Change<T> change) throws SQLException {
+    synchronized <T> T transaction(Change<T> change) throws SQLException {
         List<Path> obsolete = new ArrayList<>();
         T result;
         try (var connection = open()) {

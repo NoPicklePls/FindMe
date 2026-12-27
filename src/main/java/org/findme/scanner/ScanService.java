@@ -113,7 +113,7 @@ public final class ScanService implements AutoCloseable {
                 if (jobs.get(id) != this || task.isCancelled()) {
                     throw new CancellationException("任务已失效");
                 }
-                if (!repository.replaceFiles(id, result.files())) {
+                if (!repository.replaceFiles(id, result.files(), result.failures())) {
                     throw new CancellationException("授权已失效");
                 }
             }
