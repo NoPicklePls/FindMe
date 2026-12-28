@@ -151,6 +151,11 @@ final class CandidateReview {
     private static String maskFields(String s) {
         return s.replaceAll("(?i)(?:[a-z]:[\\\\/]|\\\\\\\\|(?<![a-z0-9])/)[^\\r\\n，。；]*", "[路径]")
                 .replaceAll("[\\w.+-]{1,128}@[\\w.-]{1,128}", "[邮箱]")
+                .replaceAll("(?<!\\d)(?:\\+?86[ -]?)?1[3-9]\\d[ -]?\\d{4}[ -]?\\d{4}(?!\\d)", "[手机]")
+                .replaceAll("(?<!\\d)\\d{6}[ -]?\\d{8}[ -]?\\d{3}[\\dxX](?!\\d)", "[证件]")
+                .replaceAll("(?<!\\p{IsHan})\\p{IsHan}{2,4}(?=\\s*同学)", "[姓名]")
+                .replaceAll("(?:学号|工号|学生证号)\\s*[:：=]?\\s*[A-Za-z]?\\d(?:[ -]?\\d){4,19}", "[编号]")
+                .replaceAll("(?i)bearer\\s+[a-z0-9._~+/=-]+", "[凭据]")
                 .replaceAll("(?i)(?:姓名|学生|作者|学号|密码|token|api[_ -]?key)\\s*[:：=]?\\s*[^\\s，。；]+", "[隐私]")
                 .replaceAll("(?i)sk-[a-z0-9_-]{8,}", "[密钥]")
                 .replaceAll("\\d{6,}[xX]?", "[编号]")

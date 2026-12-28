@@ -72,6 +72,8 @@ final class FilingQueue implements AutoCloseable {
                 result = execute(key,model,mode,file,cancelled);
             } catch (CancellationException | InterruptedException e) {
                 result = "任务已取消或文件库已更新";
+            } catch (org.findme.ai.DeepSeekModel.Unavailable e) {
+                result = e.getMessage();
             } catch (Exception e) {
                 result = "整理失败，请检查授权、网络及模型设置后重试";
             }
@@ -149,6 +151,10 @@ final class FilingQueue implements AutoCloseable {
                 Decision answer;
                 try {
                     answer = classify(model,store,ticket,cancelled);
+                } catch (org.findme.ai.DeepSeekModel.Unavailable e) {
+                    store.record(ticket,new Decision(0,"error",e.getMessage(),List.of()),
+                            () -> !cancelled.get() && session == model && !Thread.currentThread().isInterrupted());
+                    return e.getMessage() + " · 已停止本批整理，保留已完成项";
                 } catch (IOException e) {
                     answer = new Decision(0,"error","请求失败，可重试",List.of());
                 }

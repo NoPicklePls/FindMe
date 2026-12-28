@@ -32,6 +32,9 @@ final class CloudPanel extends StackPane implements AutoCloseable {
     private String currentKey = "";
     private boolean remembered, permissions;
     private String warning = "";
+    private Runnable cancelSearch = () -> {};
+
+    void onSettingsChanged(Runnable action) { cancelSearch = action; }
     private String modelName = "deepseek-flash";
     private boolean metadata;
     private boolean review;
@@ -68,6 +71,7 @@ final class CloudPanel extends StackPane implements AutoCloseable {
     }
 
     private void apply(AiPreferences.Options options, CloudModel model) {
+        cancelSearch.run();
         modelName = options.model();
         remembered = options.remember();
         permissions = options.permissions();
@@ -86,7 +90,10 @@ final class CloudPanel extends StackPane implements AutoCloseable {
             warning = "";
             return true;
         } catch (IOException | RuntimeException | LinkageError ex) {
-            status.setText("未能保存设置，请检查本地目录及 Windows 凭据管理器。");
+            // 撤销操作不能因配置目录只读而让本次会话继续联网。
+            apply(new AiPreferences.Options(modelName,remembered,permissions,false,false,false,false),null);
+            warning = "本次已停用 AI，设置保存失败。重启前请检查目录和 Windows 凭据。";
+            status.setText(warning);
             return false;
         }
     }

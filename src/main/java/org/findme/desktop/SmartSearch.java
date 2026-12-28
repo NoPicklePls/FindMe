@@ -132,7 +132,8 @@ final class SmartSearch {
             }
             files = files.stream().filter(required::contains).toList();
         }
-        var labels = new WorkspaceStore(repo).searchLabels(files.stream().map(FileMetadata::path).collect(Collectors.toSet()));
+        Map<Path,Set<String>> labels = words.isEmpty() ? Map.of() :
+                new WorkspaceStore(repo).searchLabels(files.stream().map(FileMetadata::path).collect(Collectors.toSet()));
         var ranked = new ArrayList<Ranked>();
         // 同目录至少两份其他资料有主题证据才加少量分，不单凭相邻文件召回。
         var neighbors = new HashMap<Path, Integer>();
@@ -152,11 +153,15 @@ final class SmartSearch {
                 if (root.getFileName() != null) rootName = root.getFileName().toString();
                 folder = roots.get(root) + (root.equals(parent) ? "" : "/" + root.relativize(parent).toString().replace('\\', '/'));
             }
-            String context = (rootName + "/" + folder + "/" + file.fileName()).toLowerCase(Locale.ROOT);
-            if (excluded.contains(file) || plan.exclude().stream().anyMatch(t -> context.contains(t.toLowerCase(Locale.ROOT)))) continue;
+            if (!plan.exclude().isEmpty()) {
+                String context = (rootName + "/" + folder + "/" + file.fileName()).toLowerCase(Locale.ROOT);
+                if (excluded.contains(file) || plan.exclude().stream().anyMatch(t -> context.contains(t.toLowerCase(Locale.ROOT)))) continue;
+            }
             var tags = labels.getOrDefault(file.path(), Set.of());
-            var theme = evidence(topics, file, rootName + "/" + folder, tags, paragraphs);
-            var use = evidence(purposes, file, rootName + "/" + folder, tags, paragraphs);
+            var texts = words.isEmpty() || paragraphs.isEmpty() ? List.<String>of() :
+                    paragraphs.stream().map(p -> p.text().toLowerCase(Locale.ROOT)).toList();
+            var theme = evidence(topics, file, rootName + "/" + folder, tags, texts);
+            var use = evidence(purposes, file, rootName + "/" + folder, tags, texts);
             if (!words.isEmpty() && theme.score == 0 && use.score == 0) continue;
             if (theme.score > 0) neighbors.merge(parent, 1, Integer::sum);
             else if (use.score > 0) useOnly.add(file.path());
@@ -193,7 +198,7 @@ final class SmartSearch {
     }
 
     private static Evidence evidence(List<String> terms, FileMetadata file, String folder, Set<String> labels,
-                                     List<ParagraphHit> hits) {
+                                     List<String> hits) {
         int best = 0, channels = 0;
         String reason = "";
         for (String term : terms) {
@@ -213,7 +218,7 @@ final class SmartSearch {
                 if (best < 34 + bonus) { best = 34 + bonus; reason = label; }
             }
             for (var hit : hits) {
-                if (!contains(hit.text(), needle)) continue;
+                if (!hit.contains(needle)) continue;
                 channels |= 8;
                 if (best < 23 + bonus) { best = 23 + bonus; reason = "正文含 " + term; }
                 break;

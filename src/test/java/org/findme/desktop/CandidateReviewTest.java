@@ -17,6 +17,14 @@ import java.util.stream.IntStream;
 import static org.junit.jupiter.api.Assertions.*;
 
 class CandidateReviewTest {
+    @Test void masksFormattedPersonalFieldsWithoutRemovingCourseTerms() {
+        String masked = CandidateReview.mask("张三 同学，学号 A2025 1234，+86 138-1234-5678，"
+                + "123456 20000101 123X，Bearer example.token，TCP 实验");
+        for (String secret : List.of("张三","2025","138","1234","5678","20000101","123X","example"))
+            assertFalse(masked.contains(secret));
+        assertTrue(masked.contains("TCP 实验"));
+    }
+
     private static final CloudAssistant.SearchProposal CERTIFICATE = new CloudAssistant.SearchProposal(
             "", "", "", 0, "实习", List.of(), "证明", List.of());
 

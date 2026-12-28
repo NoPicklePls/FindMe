@@ -60,6 +60,7 @@ final class SearchPage extends StackPane implements AutoCloseable {
             }
             search();
         });
+        cloud.onSettingsChanged(smart::cancel);
         getStyleClass().add("search-page");
         getStylesheets().add(getClass().getResource("file-actions.css").toExternalForm());
         var home = Icon.button("返回 FindMe 首页", "M15 5l-7 7 7 7");

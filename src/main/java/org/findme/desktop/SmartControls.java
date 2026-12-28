@@ -23,6 +23,7 @@ final class SmartControls extends HBox implements AutoCloseable {
     private boolean awaiting;
     private SearchProposal plan;
     private String message = "";
+    private String submittedText = "";
 
     SmartControls(CloudPanel cloud, Consumer<SearchProposal> apply) {
         super(6);
@@ -62,7 +63,9 @@ final class SmartControls extends HBox implements AutoCloseable {
     }
 
     void submit(String text) {
+        if ((pending != null || awaiting) && submittedText.equals(text)) return;
         cancel();
+        submittedText = text;
         if (text.isBlank()) { edit(); apply.accept(null); return; }
         plan = SmartSearch.local(text);
         if (!cloud.enabled() || text.length() > 1000) {
@@ -95,7 +98,7 @@ final class SmartControls extends HBox implements AutoCloseable {
                 Platform.runLater(() -> {
                     if (generation != ticket) return;
                     pending = null;
-                    message = "云端不可用 · 保留本地结果";
+                    message = fallback(error);
                     render();
                 });
             }
@@ -130,11 +133,16 @@ final class SmartControls extends HBox implements AutoCloseable {
                 Platform.runLater(() -> {
                     if (generation != ticket) return;
                     pending = null;
-                    message = "分析未完成 · 保留本地结果";
+                    message = fallback(failure);
                     render();
                 });
             }
         });
+    }
+
+    private static String fallback(Exception error) {
+        return (error instanceof org.findme.ai.DeepSeekModel.Unavailable ? error.getMessage() : "云端分析未完成")
+                + " · 保留本地结果";
     }
 
     private void render() {

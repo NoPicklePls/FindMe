@@ -16,6 +16,24 @@ import java.util.concurrent.CancellationException;
 import static org.junit.jupiter.api.Assertions.*;
 
 class CloudAssistantTest {
+    @Test void repeatedFailuresDoNotKeepSendingOrExposeSecrets() {
+        for (int status : List.of(401,429,503,0)) {
+            var calls = new java.util.concurrent.atomic.AtomicInteger();
+            var model = new DeepSeekModel("deepseek-flash","dummy",request -> {
+                calls.incrementAndGet();
+                if (status == 0) throw new java.net.http.HttpTimeoutException("dummy");
+                return new DeepSeekModel.Response(status,"dummy");
+            });
+            for (int i=0;i<2;i++) {
+                var error = assertThrows(DeepSeekModel.Unavailable.class,
+                        () -> model.complete(CloudModel.Task.SEARCH,"{}"));
+                assertFalse(error.getMessage().contains("dummy"));
+                if (status == 0) assertTrue(error.getMessage().contains("超时"));
+            }
+            assertEquals(1,calls.get());
+        }
+    }
+
     private final CloudAssistant assistant = new CloudAssistant();
     private final Input input = new Input("课设.java", "java", 123, Instant.EPOCH,
             List.of(new Category(7, 0, "代码")));
