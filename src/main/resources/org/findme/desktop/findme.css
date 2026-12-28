@@ -120,6 +120,14 @@
 .filter-button:active .glyph { -fx-stroke: #155fd1; }
 .results { -fx-padding: 0 26 24 26; -fx-spacing: 34; }
 .list-title { -fx-padding: 3 0 13 5; }
+#smart-more {
+    -fx-min-height: 42; -fx-padding: 10 16; -fx-background-radius: 15;
+    -fx-background-color: #f0f5fc; -fx-text-fill: #245da8; -fx-font-size: 14px;
+    -fx-content-display: right; -fx-graphic-text-gap: 8; -fx-cursor: hand;
+}
+#smart-more .glyph { -fx-stroke: #245da8; }
+#smart-more:hover, #smart-more:focused { -fx-background-color: #e3eefe; }
+#smart-more:pressed { -fx-background-color: #d6e7ff; }
 .heading { -fx-font-size: 20px; -fx-font-weight: bold; }
 .count { -fx-alignment: center; -fx-font-size: 12px; -fx-padding: 3 7; -fx-background-color: #f3f5f8; -fx-background-radius: 12; -fx-text-fill: #596377; }
 .sort { -fx-graphic-text-gap: 3; -fx-content-display: right; }

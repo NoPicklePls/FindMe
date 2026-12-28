@@ -2,6 +2,8 @@ package org.findme.desktop;
 
 import javafx.collections.FXCollections;
 import javafx.geometry.Pos;
+import javafx.geometry.Insets;
+import javafx.scene.layout.Region;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
@@ -33,6 +35,7 @@ final class SearchResults extends HBox implements AutoCloseable {
     private final Label count = label("0", "count");
     private final Button library = new Button("我的文件库", Icon.line(Icon.FOLDER, 17));
     private final Button order = new Button("最新修改", Icon.line(Icon.DOWN, 15));
+    private final Button more = new Button();
     private final Button organize = new Button("整理");
     private final VBox list = new VBox();
     private final VBox preview = new VBox(14);
@@ -84,7 +87,16 @@ final class SearchResults extends HBox implements AutoCloseable {
         library.getStyleClass().add("library-link");
         library.setAccessibleText("管理文件来源");
         library.setId("manage-sources");
-        list.getChildren().addAll(tools, files, library);
+        more.setId("smart-more");
+        more.setMaxWidth(Double.MAX_VALUE);
+        more.setVisible(false);
+        more.managedProperty().bind(more.visibleProperty());
+        VBox.setMargin(more, new Insets(8, 0, 8, 0));
+        // 先让文件列表使用可用空间。短列表的余量留在按钮下方，文件库入口仍贴底。
+        var space = new Region();
+        VBox.setVgrow(space, Priority.SOMETIMES);
+        files.setMinHeight(0);
+        list.getChildren().addAll(tools, files, more, space, library);
         list.prefWidthProperty().bind(widthProperty().multiply(0.38));
         list.setMinWidth(USE_PREF_SIZE);
         list.managedProperty().bind(list.visibleProperty());
@@ -169,7 +181,44 @@ final class SearchResults extends HBox implements AutoCloseable {
         preview.getChildren().setAll(intro);
     }
 
+    private void clearMore() {
+        more.setVisible(false);
+        more.setOnAction(null);
+        files.setMaxHeight(Double.MAX_VALUE);
+    }
+
+    void showRanked(List<Result> candidates, java.util.function.Consumer<List<Result>> updated) {
+        var primary = candidates.stream().filter(r -> !r.weak()).toList();
+        clearMore();
+        if (primary.size() != candidates.size()) {
+            more.setVisible(true);
+            more.setGraphic(Icon.line(Icon.DOWN, 16));
+            more.setTooltip(new Tooltip("另有 " + (candidates.size() - primary.size()) + " 项可能相关"));
+            more.setOnAction(e -> {
+                boolean expand = rows == primary;
+                displayGroup(expand ? candidates : primary, expand);
+                updated.accept(rows);
+            });
+        }
+        displayGroup(primary, false);
+        updated.accept(rows);
+    }
+
+    private void displayGroup(List<Result> group, boolean expanded) {
+        if (more.isVisible()) {
+            more.setText(expanded ? "收起其他可能结果" : "展开其他可能结果");
+            more.getGraphic().setRotate(expanded ? 180 : 0);
+            files.setMaxHeight(Math.max(1, group.size()) * files.getFixedCellSize());
+        }
+        show(group);
+        if (group.isEmpty() && more.isVisible()) {
+            files.setPlaceholder(label("暂无高相关结果", "secondary"));
+            preview.getChildren().setAll(label("展开其他可能结果查看更多文件", "secondary"));
+        }
+    }
+
     void message(String text) {
+        clearMore();
         actions.hideMenu();
         files.setPlaceholder(label(text, "secondary"));
         userSelected = false;
@@ -182,6 +231,7 @@ final class SearchResults extends HBox implements AutoCloseable {
     }
 
     void ranked(boolean smart) {
+        if (!smart) clearMore();
         if (order.isVisible() == !smart) return;
         order.setVisible(!smart);
         order.setManaged(!smart);

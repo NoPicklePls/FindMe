@@ -21,7 +21,6 @@ final class SmartControls extends HBox implements AutoCloseable {
     private Future<?> pending;
     private volatile long generation;
     private boolean awaiting;
-    private Button fold;
     private SearchProposal plan;
     private String message = "";
 
@@ -42,7 +41,7 @@ final class SmartControls extends HBox implements AutoCloseable {
     SearchProposal plan() { return plan; }
 
     void filterEdited() {
-        if (pending == null && !awaiting && fold == null) return;
+        if (pending == null && !awaiting) return;
         cancel();
         message = "已调整 · 本地筛选";
         render();
@@ -51,7 +50,6 @@ final class SmartControls extends HBox implements AutoCloseable {
     void cancel() {
         generation++;
         awaiting = false;
-        fold = null;
         if (pending != null) pending.cancel(true);
         pending = null;
     }
@@ -89,7 +87,6 @@ final class SmartControls extends HBox implements AutoCloseable {
                         plan = result.get();
                         awaiting = cloud.reviewEnabled();
                         message = awaiting ? "正在检索候选文件" : "按相关度排序";
-                        fold = null;
                         apply.accept(plan);
                     }
                     render();
@@ -109,7 +106,7 @@ final class SmartControls extends HBox implements AutoCloseable {
 
     void present(String query, List<Result> rows, CandidateReview.Lookup lookup, Runnable check,
                  Consumer<List<Result>> show) {
-        display(rows, show);
+        show.accept(rows);
         if (!awaiting) return;
         awaiting = false;
         long ticket = generation;
@@ -126,7 +123,8 @@ final class SmartControls extends HBox implements AutoCloseable {
                     if (generation != ticket) return;
                     pending = null;
                     message = ranked.stream().allMatch(Result::weak) ? "未找到可靠匹配" : "已按相关度精排";
-                    display(ranked, show);
+                    render();
+                    show.accept(ranked);
                 });
             } catch (Exception failure) {
                 Platform.runLater(() -> {
@@ -139,33 +137,12 @@ final class SmartControls extends HBox implements AutoCloseable {
         });
     }
 
-    private void display(List<Result> rows, Consumer<List<Result>> show) {
-        var primary = rows.stream().filter(r -> !r.weak()).toList();
-        int hidden = rows.size() - primary.size();
-        fold = null;
-        if (hidden > 0) {
-            String title = "展开其余 " + hidden + " 项";
-            var button = new Button(title);
-            button.setId("smart-more");
-            button.setMinWidth(USE_PREF_SIZE);
-            button.setOnAction(event -> {
-                boolean expand = title.equals(button.getText());
-                button.setText(expand ? "收起其余结果" : title);
-                show.accept(expand ? rows : primary);
-            });
-            fold = button;
-        }
-        render();
-        show.accept(primary);
-    }
-
     private void render() {
         getChildren().clear();
         var note = new Label(message);
         note.getStyleClass().add("source-muted");
         getChildren().add(note);
         if (plan == null) return;
-        if (fold != null) getChildren().add(fold);
         if (!plan.exclude().isEmpty()) chip("排除 " + String.join("、", plan.exclude()), 4);
         chip(plan.topic(), 0);
         chip(plan.purpose(), 1);

@@ -64,6 +64,40 @@ class SearchResultsTest {
     }
 
     @Test
+    void moreButtonFollowsPrimaryResultsAndResetsOnNewSearch() throws Exception {
+        var main = new Result(FileMetadata.of(temp.resolve("证明.pdf"), 10, Instant.EPOCH, Instant.EPOCH),
+                "资料", List.of());
+        var other = new Result(FileMetadata.of(temp.resolve("附件.txt"), 10, Instant.EPOCH, Instant.EPOCH),
+                "资料", List.of(), "正文含证明", true);
+        fx(() -> {
+            try (var actions = new ResultActions(() -> null);
+                 var results = new SearchResults(actions, () -> {})) {
+                var list = layout(results);
+                results.ranked(true);
+                results.showRanked(List.of(main, other), visible -> assertEquals(visible, list.getItems()));
+                results.applyCss();
+                results.layout();
+                var more = (Button) results.lookup("#smart-more");
+                assertEquals("展开其他可能结果", more.getText());
+                assertTrue(more.isVisible() && more.getHeight() >= 40);
+                assertEquals(list.getWidth(), more.getWidth(), 1);
+                assertEquals(list.getLayoutY() + list.getFixedCellSize() + 8, more.getLayoutY(), 1);
+                more.fire();
+                assertEquals(2, list.getItems().size());
+                assertEquals("收起其他可能结果", more.getText());
+                more.fire();
+                assertEquals(List.of(main), list.getItems());
+                results.showRanked(List.of(other), visible -> {});
+                assertTrue(list.getItems().isEmpty());
+                more.fire();
+                assertEquals(List.of(other), list.getItems());
+                results.showRanked(List.of(main), visible -> {});
+                assertFalse(more.isManaged());
+            }
+        });
+    }
+
+    @Test
     void reachesLastRowAndKeepsSelectionWhenReversingTwentyThousandResults() throws Exception {
         var rows = IntStream.range(0, 20_000).mapToObj(i -> new Result(
                 FileMetadata.of(temp.resolve("报告" + i + ".txt"), i, Instant.EPOCH, Instant.EPOCH),

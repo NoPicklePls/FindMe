@@ -326,10 +326,9 @@ final class SearchPage extends StackPane implements AutoCloseable {
                                 if (revision != request || !versions.equals(source.versions()))
                                     throw new CancellationException();
                             } catch (java.sql.SQLException e) { throw new CancellationException(); }
-                        }, visible -> {
+                        }, candidates -> {
                             if (revision != request) return;
-                            results.show(visible);
-                            organize.updated(visible);
+                            results.showRanked(candidates, organize::updated);
                         });
                         return;
                     } else results.show(rows);
