@@ -112,7 +112,7 @@ public final class CloudAssistant implements FileClassifier {
         return new Review(List.copyOf(parsed), last ? List.of() : more);
     }
 
-    private static List<String> terms(JsonNode node, String key, int max) throws IOException {
+    static List<String> terms(JsonNode node, String key, int max) throws IOException {
         var terms = node.path(key);
         if (!terms.isArray() || terms.size() > max) throw invalid();
         var unique = new LinkedHashSet<String>();
@@ -170,14 +170,14 @@ public final class CloudAssistant implements FileClassifier {
         }
     }
 
-    private static String text(JsonNode node, String key) throws IOException {
+    static String text(JsonNode node, String key) throws IOException {
         var field = node.path(key);
         if (!field.isTextual() || field.textValue().length() > 256
                 || field.textValue().codePoints().anyMatch(Character::isISOControl)) throw invalid();
         return field.textValue().strip();
     }
 
-    private static long number(JsonNode node, String key) throws IOException {
+    static long number(JsonNode node, String key) throws IOException {
         var field = node.path(key);
         if (!field.isIntegralNumber() || !field.canConvertToLong() || field.longValue() < 0) throw invalid();
         return field.longValue();

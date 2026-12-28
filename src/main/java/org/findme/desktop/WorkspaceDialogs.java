@@ -89,10 +89,23 @@ final class WorkspaceDialogs extends StackPane {
 
     void workspace(Workspace old) {
         var store = page.store;
-        name(old == null ? "新建工作区" : "重命名工作区", old == null ? "" : old.name(), "例如，Java 课程设计", value -> {
-            if (old == null) page.saveSpace(() -> store.create(value).id(), "工作区已创建");
-            else page.save(() -> store.rename(old.id(), value), "工作区已重命名");
-        });
+        if (old != null) {
+            name("重命名工作区", old.name(), "输入新名称", value ->
+                    page.save(() -> store.rename(old.id(), value), "工作区已重命名"));
+            return;
+        }
+        var field = new TextField();
+        field.setPromptText("例如，Java 课程设计");
+        field.setId("ws-name");
+        var rules = FilingControls.instructions("");
+        Runnable create = () -> {
+            String value = field.getText(), text = rules.getText();
+            page.saveSpace(() -> store.create(value,text).id(), "工作区已创建");
+        };
+        field.setOnAction(e -> create.run());
+        show("新建工作区",new VBox(10,field,new Label("整理要求（可选）"),rules,
+                new Label("开启云端整理后，要求会随分类请求发送。")), "保存", create, false);
+        field.requestFocus();
     }
 
     void category(Category old, long parent) {

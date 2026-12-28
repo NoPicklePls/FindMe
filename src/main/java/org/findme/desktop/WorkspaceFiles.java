@@ -70,15 +70,15 @@ final class WorkspaceFiles implements AutoCloseable {
 
     Node board(List<Item> rows) {
         var lanes = new HBox(12);
-        var tags = page.data.view().tags();
+        var tags = page.data.view().tags().stream().filter(t -> !t.content()).toList();
         for (var tag : tags) {
             var lane = column((tag.global() ? "全局 · " : "") + tag.name(),
                     rows.stream().filter(item -> item.tags().contains(tag.id())).toList());
             target(lane, -1, tag);
             lanes.getChildren().add(lane);
         }
-        var bare = rows.stream().filter(item -> item.tags().isEmpty()).toList();
-        if (!bare.isEmpty() || tags.isEmpty()) lanes.getChildren().add(column("无标签", bare));
+        var bare = rows.stream().filter(item -> tags.stream().noneMatch(t -> item.tags().contains(t.id()))).toList();
+        if (!bare.isEmpty() || tags.isEmpty()) lanes.getChildren().add(column("无任务标签", bare));
         var scroll = new ScrollPane(lanes);
         scroll.setFitToHeight(true);
         scroll.setFitToWidth(true);

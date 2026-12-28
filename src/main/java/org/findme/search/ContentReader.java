@@ -14,10 +14,21 @@ import java.nio.file.LinkOption;
 import java.util.List;
 
 /** 只接受本次扫描得到的记录。授权和文件状态均符合时才交给解析器。 */
-final class ContentReader {
+public final class ContentReader {
     private static final int MAX_BYTES = 16 * 1024 * 1024;
 
     private ContentReader() {
+    }
+
+    /** 分类仅在单独授权后调用。继续使用与索引一致的路径、格式和文件属性检查。 */
+    public static String sample(ScanSource source, FileMetadata file) throws IOException {
+        if (!canRead(source, file)) return "";
+        var text = new StringBuilder();
+        for (String line : read(source, file)) {
+            if (text.length() >= 1200) break;
+            text.append(line,0,Math.min(line.length(),1200-text.length())).append(' ');
+        }
+        return text.toString().strip();
     }
 
     static boolean canRead(ScanSource source, FileMetadata file) {

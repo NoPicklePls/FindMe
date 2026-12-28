@@ -59,15 +59,18 @@ final class WorkspacePage extends StackPane implements AutoCloseable {
     WorkspaceCatalog catalog;
     private final Supplier<Set<Long>> sources;
     private final FileClassifier classifier;
+    private final FilingControls filing;
 
     WorkspacePage(WindowFrame frame, Executor worker, Supplier<ScanRepository> current,
-                  ResultActions actions, Runnable home, Runnable search, Supplier<Set<Long>> sources, FileClassifier classifier) {
+                  ResultActions actions, Runnable home, Runnable search, Supplier<Set<Long>> sources,
+                  FileClassifier classifier, FilingQueue queue) {
         this.worker = worker;
         this.current = current;
         this.actions = actions;
         this.home = home;
         this.sources = sources;
         this.classifier = classifier;
+        filing = new FilingControls(this,dialogs,queue);
         setVisible(false);
         managedProperty().bind(visibleProperty());
         setId("workspace-page");
@@ -190,6 +193,7 @@ final class WorkspacePage extends StackPane implements AutoCloseable {
         }
         var repo = repository;
         store = new WorkspaceStore(repo, classifier);
+        filing.attach(store, repo);
         catalog = new WorkspaceCatalog(repo);
         long id = selected;
         long global = tag != null && tag.global() ? tag.id() : 0;
@@ -222,6 +226,7 @@ final class WorkspacePage extends StackPane implements AutoCloseable {
         if (data == null) return;
         if (data.active() != null) {
             nav("全部文件", -1, null, null);
+            filing.sidebar(side);
             nav("未分类", 0, null, null);
             long pending = data.checks().stream().filter(c -> c.pending()).count();
             long unavailable = data.checks().stream()
@@ -238,7 +243,15 @@ final class WorkspacePage extends StackPane implements AutoCloseable {
             for (var c : data.view().categories()) nav(c.name(), c.id(), null, c);
             for (long scope : new long[]{selected, 0}) {
                 section(scope == 0 ? "全局标签" : "工作区标签", () -> dialogs.tag(null, scope));
-                for (var t : data.view().tags()) if (t.workspaceId() == scope) nav(t.name(), -1, t, null);
+                for (var t : data.view().tags()) if (t.workspaceId() == scope && !t.content()) nav(t.name(), -1, t, null);
+            }
+            if (data.view().tags().stream().anyMatch(Tag::content)) {
+                var labelTags = new Label("内容标签");
+                labelTags.getStyleClass().add("source-muted");
+                var heading = line(0,labelTags);
+                heading.getStyleClass().add("ws-section");
+                side.getChildren().add(heading);
+                for (var t : data.view().tags()) if (t.content()) nav(t.name(), -1, t, null);
             }
         }
         renderFiles();
@@ -351,11 +364,13 @@ final class WorkspacePage extends StackPane implements AutoCloseable {
         var export = button("导出", "ws-toggle", () ->
                 new ExportDialog(this, dialogs, rows, title, global).select());
         export.setDisable(rows.isEmpty() && data.view().items().isEmpty());
-        var top = line(9, heading, count, spacer, toggle, export, add);
+        var top = line(7, heading, count, spacer, toggle, export, add);
+        if (!global) top.getChildren().add(4, filing.button());
         if (global) top.getChildren().remove(add);
         Node rowsView = board ? files.board(rows) : files.list(rows, false, global);
         VBox.setVgrow(rowsView, Priority.ALWAYS);
         main.getChildren().setAll(top, rowsView);
+        if (!global) main.getChildren().add(filing.status());
     }
 
     private void spaceMenu() {

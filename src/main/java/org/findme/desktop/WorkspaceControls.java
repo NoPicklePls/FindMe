@@ -123,10 +123,14 @@ final class WorkspaceControls extends VBox {
         field.setId("workspace-name");
         field.setMinWidth(0);
         HBox.setHgrow(field, Priority.ALWAYS);
+        var rules = new TextField();
+        rules.setPromptText("整理要求（可选，开启云端整理后随分类请求发送）");
+        rules.setId("quick-instructions");
         var submit = button(before == null ? "新建工作区" : "保存名称", "source-primary", () -> {
             String value = field.getText();
             if (before == null) {
-                panel.run(() -> store.create(value), true, space -> load(space.id(), "已创建"), field::requestFocus);
+                String instructions = rules.getText();
+                panel.run(() -> store.create(value,instructions), true, space -> load(space.id(), "已创建"), field::requestFocus);
             } else {
                 save(() -> {
                     store.rename(before.id(), value);
@@ -138,6 +142,7 @@ final class WorkspaceControls extends VBox {
         var edit = line(10, field, submit);
         if (selected != null) edit.getChildren().add(cancel(selected.id()));
         getChildren().setAll(edit);
+        if (before == null) getChildren().add(rules);
         panel.members(List.of(), "工作区只保存文件关联，同一份文件可以加入多个工作区。", null);
         if (target != null) panel.message("保存后可加入「" + target.fileName() + "」", false);
         else if (selected != null) panel.message("", false);

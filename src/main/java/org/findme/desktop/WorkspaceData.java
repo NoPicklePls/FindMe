@@ -3,6 +3,7 @@ package org.findme.desktop;
 import org.findme.storage.ScanRepository;
 import org.findme.storage.ExportReview;
 import org.findme.storage.WorkspaceCatalog;
+import org.findme.storage.FilingStore;
 import org.findme.storage.WorkspaceCatalog.Item;
 import org.findme.storage.WorkspaceCatalog.Tag;
 import org.findme.storage.WorkspaceCatalog.View;
@@ -21,7 +22,10 @@ import java.util.concurrent.CancellationException;
 
 /** 全局标签按工作区关联汇总。同路径的不同归类保留各自的工作区名称。 */
 record WorkspaceData(List<Workspace> spaces, Workspace active, Map<Long, View> views,
-                     List<ExportReview.Check> checks) {
+                     List<ExportReview.Check> checks, FilingStore.Settings settings, List<FilingStore.Entry> history) {
+    WorkspaceData(List<Workspace> spaces, Workspace active, Map<Long, View> views, List<ExportReview.Check> checks) {
+        this(spaces, active, views, checks, new FilingStore.Settings("",true,true), List.of());
+    }
     static WorkspaceData load(ScanRepository repo, long selected, long globalTag, Set<Long> online) throws SQLException {
         var versions = repo.versions();
         var spaces = new WorkspaceStore(repo).list();
@@ -33,8 +37,12 @@ record WorkspaceData(List<Workspace> spaces, Workspace active, Map<Long, View> v
             if (globalTag != 0 || space.equals(active)) views.put(space.id(), catalog.view(space.id()));
         }
         var checks = active == null ? List.<ExportReview.Check>of() : new ExportReview(repo).check(active.id(), online);
+        var filing = new FilingStore(repo);
+        var result = active == null ? new WorkspaceData(spaces, null, Map.copyOf(views), checks)
+                : new WorkspaceData(spaces, active, Map.copyOf(views), checks, filing.settings(active.id()),
+                        filing.history(active.id(),views.get(active.id())));
         if (!versions.equals(repo.versions())) throw new CancellationException("索引已更新");
-        return new WorkspaceData(spaces, active, Map.copyOf(views), checks);
+        return result;
     }
 
     View view() { return views.get(active.id()); }

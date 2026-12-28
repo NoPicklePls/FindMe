@@ -36,6 +36,14 @@
 .ws-main { -fx-padding: 7 0 0 0; }
 .ws-toggle { -fx-padding: 8 14; -fx-background-radius: 20; -fx-background-color: #f1f5fa; -fx-text-fill: #345780; -fx-font-size: 13px; }
 .ws-toggle:hover { -fx-background-color: #e2edfb; }
+#ws-filing { -fx-text-fill: #155db7; -fx-background-color: #e6f0ff; }
+#ws-filing:hover { -fx-background-color: #d6e7ff; }
+#filing-progress { -fx-alignment: center-left; -fx-font-size: 13px; -fx-padding: 6 12; }
+.ws-dialog .text-area { -fx-font-size: 14px; -fx-background-color: transparent; -fx-padding: 0; }
+.ws-dialog .text-area .content { -fx-background-color: #f2f6fb; -fx-background-radius: 12; -fx-padding: 12; }
+#filing-entries { -fx-background-color: #f4f7fb; -fx-padding: 5; -fx-background-radius: 14; }
+#filing-entries .list-cell { -fx-padding: 8; -fx-background-color: transparent; -fx-text-fill: #364963; -fx-background-radius: 10; }
+#filing-entries .list-cell:filled:selected { -fx-background-color: #dceafe; -fx-text-fill: #164882; }
 .workspace-page .scroll-bar { -fx-background-color: transparent; }
 .workspace-page .scroll-bar:vertical { -fx-pref-width: 9; }
 .workspace-page .scroll-bar:horizontal { -fx-pref-height: 9; }

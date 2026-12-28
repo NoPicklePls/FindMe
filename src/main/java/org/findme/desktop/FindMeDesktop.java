@@ -30,7 +30,7 @@ public final class FindMeDesktop extends Application {
         this(null);
     }
 
-    /** 将来在应用启动处注入已获授权的本地实现。两个添加入口共用此配置。 */
+    /** 可注入离线归类器供测试。桌面云端归类使用独立授权的 FilingQueue。 */
     public FindMeDesktop(FileClassifier classifier) {
         this(classifier, DeepSeekModel::new);
     }

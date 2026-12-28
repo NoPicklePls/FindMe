@@ -32,6 +32,12 @@ public final class WorkspaceStore {
     static final String STALE = "文件或分类已变更，请刷新后重新选择";
     private final ScanRepository repository;
     private final FileClassifier classifier;
+    private java.util.function.BiConsumer<Long, FileMetadata> afterAdd;
+
+    public WorkspaceStore onAdded(java.util.function.BiConsumer<Long, FileMetadata> listener) {
+        afterAdd = listener;
+        return this;
+    }
 
     public WorkspaceStore(ScanRepository repository) {
         this(repository, null);
@@ -61,6 +67,7 @@ public final class WorkspaceStore {
                 """);
         sql.executeUpdate("CREATE INDEX IF NOT EXISTS workspace_source ON workspace_files(source_id)");
         WorkspaceCatalog.initialize(sql);
+        FilingStore.initialize(sql);
     }
 
     public List<Workspace> list() throws SQLException {
@@ -104,13 +111,19 @@ public final class WorkspaceStore {
     }
 
     public Workspace create(String name) throws SQLException {
+        return create(name, "");
+    }
+
+    public Workspace create(String name, String instructions) throws SQLException {
         return repository.transaction((connection, unused) -> {
             String value = checkedName(connection, 0, name);
             try (var insert = connection.prepareStatement("INSERT INTO workspaces(name) VALUES (?) RETURNING id")) {
                 insert.setString(1, value);
                 try (var row = insert.executeQuery()) {
                     row.next();
-                    return new Workspace(row.getLong(1), value);
+                    long id = row.getLong(1);
+                    FilingStore.save(connection, id, new FilingStore.Settings(instructions, true, true));
+                    return new Workspace(id, value);
                 }
             }
         });
@@ -171,6 +184,7 @@ public final class WorkspaceStore {
             // 归类器在关联提交后运行。推理失败仍保留已加入的文件。
             new ClassificationService(repository, classifier).classify(id, file);
         }
+        if (added && afterAdd != null) afterAdd.accept(id, file);
         return added;
     }
 

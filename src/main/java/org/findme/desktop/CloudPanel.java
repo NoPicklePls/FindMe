@@ -18,6 +18,8 @@ import java.util.function.Consumer;
 
 /** 会话级配置。开启云端搜索后，候选分析另行授权。 */
 final class CloudPanel extends StackPane implements AutoCloseable {
+    final FilingQueue filing = new FilingQueue();
+    private boolean filingContent;
     private final CloudAssistant assistant = new CloudAssistant();
     private final BiFunction<String, String, CloudModel> factory;
     private final Consumer<String> search;
@@ -68,11 +70,14 @@ final class CloudPanel extends StackPane implements AutoCloseable {
         deep.setSelected(review);
         deep.disableProperty().bind(allow.selectedProperty().not());
         var notice = label("每次最多 3 次请求，发送最多 15 份文件的名称、末级目录和已授权正文片段（每份最多 400 字）。脱敏仍可能遗漏隐私。", "source-muted");
-        var consent = new CheckBox("允许自动分类使用文件属性");
+        var consent = new CheckBox("允许工作区云端整理与新增文件自动分类");
         consent.setId("ai-metadata");
         consent.setSelected(metadata);
-        var privacy = label("包括文件名、扩展名、大小、修改时间和候选分类。"
-                + "本版仅保存授权选择，尚不会自动发送文件属性。", "source-muted");
+        var privacy = label("发送文件名、格式、大小、修改时间、分类和整理要求。批量处理可能多次计费，脱敏可能遗漏隐私。", "source-muted");
+        var extra = new CheckBox("难以判断时允许补充末级子目录与授权正文（最多 400 字）");
+        extra.setId("ai-filing-content");
+        extra.setSelected(filingContent);
+        extra.disableProperty().bind(consent.selectedProperty().not());
         var test = button("测试连接", "source-link");
         var save = button("保存设置", "source-primary");
         var cancel = button("取消", "source-link");
@@ -83,15 +88,17 @@ final class CloudPanel extends StackPane implements AutoCloseable {
             saved = null;
             authorized = false;
             metadata = false;
+            filingContent = false;
+            filing.configure(null);
             review = false;
             key.clear();
             dismiss();
         });
         disable.setVisible(saved != null);
         disable.managedProperty().bind(disable.visibleProperty());
-        var form = new VBox(4, label("DeepSeek  ·  模型", "source-name"), model, key,
+        var form = new VBox(3, model, key,
                 label("密钥和授权仅在本次运行有效，完全退出后清除。", "source-muted"),
-                allow, info, deep, notice, consent, privacy);
+                allow, info, deep, notice, consent, privacy, extra);
         Runnable clear = () -> status.setText("测试只发送固定示例，可能产生 API 费用。");
         model.setOnAction(e -> clear.run());
         key.textProperty().addListener((o, old, value) -> clear.run());
@@ -110,9 +117,11 @@ final class CloudPanel extends StackPane implements AutoCloseable {
             modelName = model.getValue();
             saved = candidate;
             metadata = consent.isSelected();
+            filingContent = metadata && extra.isSelected();
+            filing.configure(metadata ? new org.findme.ai.FilingModel(saved, filingContent) : null);
             authorized = allow.isSelected();
             review = authorized && deep.isSelected();
-            if (authorized) assistant.enable(saved, metadata, review);
+            if (authorized) assistant.enable(saved, false, review);
             else assistant.disable();
             key.clear();
             dismiss();
@@ -219,6 +228,7 @@ final class CloudPanel extends StackPane implements AutoCloseable {
     }
 
     @Override public void close() {
+        filing.close();
         assistant.disable();
         saved = null;
         dismiss();

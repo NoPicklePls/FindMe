@@ -133,7 +133,7 @@ final class CandidateReview {
     private static final Set<String> DOCUMENT_WORDS = Set.of("实习证明", "实习", "证明", "实验报告",
             "报告", "简历", "申请表", "鉴定表", "成绩单", "合同", "证书", "盖章", "扫描件", "签字版");
 
-    private static String maskName(String name) {
+    static String maskName(String name) {
         int dot = name.lastIndexOf('.');
         String stem = dot > 0 ? name.substring(0, dot) : name;
         String safe = maskFields(stem);
@@ -144,7 +144,7 @@ final class CandidateReview {
         return dot > 0 ? safe + mask(name.substring(dot)) : safe;
     }
 
-    private static String mask(String s) {
+    static String mask(String s) {
         return maskFields(s).replaceAll("(^|[_\\-])\\p{IsHan}{2,4}(?=[_\\-]|\\[编号\\])", "$1[已隐藏]");
     }
 

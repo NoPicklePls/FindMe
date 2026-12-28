@@ -18,7 +18,8 @@ import static org.findme.storage.WorkspaceStore.*;
 /** 每条工作区关联有一个可空的分类、多个标签。编号 0 表示未分类、无父级或全局范围。 */
 public final class WorkspaceCatalog {
     public enum Origin { PENDING, MANUAL, AUTO }
-    public record Tag(long id, long workspaceId, String name) {
+    public record Tag(long id, long workspaceId, String name, boolean content) {
+        public Tag(long id, long workspaceId, String name) { this(id, workspaceId, name, false); }
         public boolean global() { return workspaceId == 0; }
     }
     public record Item(long workspaceId, FileMetadata file, long categoryId, Origin origin,
@@ -88,7 +89,7 @@ public final class WorkspaceCatalog {
                 """);
     }
 
-    private static List<Category> categories(Connection db, long space) throws SQLException {
+    static List<Category> categories(Connection db, long space) throws SQLException {
         List<Category> result = new ArrayList<>();
         try (var sql = db.prepareStatement("""
                 SELECT id, parent_id, name FROM categories WHERE workspace_id=?
@@ -105,18 +106,19 @@ public final class WorkspaceCatalog {
     private static List<Tag> tags(Connection db, long space) throws SQLException {
         List<Tag> result = new ArrayList<>();
         try (var sql = db.prepareStatement("""
-                SELECT id, workspace_id, name FROM tags WHERE workspace_id=? OR workspace_id IS NULL
+                SELECT id, workspace_id, name, id IN (SELECT tag FROM filing_tags) FROM tags
+                WHERE workspace_id=? OR workspace_id IS NULL
                 ORDER BY workspace_id, id
                 """)) {
             sql.setLong(1, space);
             try (var rows = sql.executeQuery()) {
-                while (rows.next()) result.add(new Tag(rows.getLong(1), rows.getLong(2), rows.getString(3)));
+                while (rows.next()) result.add(new Tag(rows.getLong(1), rows.getLong(2), rows.getString(3),rows.getBoolean(4)));
             }
         }
         return List.copyOf(result);
     }
 
-    private static String name(String raw) {
+    static String name(String raw) {
         var value = raw == null ? "" : raw.strip();
         if (value.isEmpty() || value.codePointCount(0, value.length()) > 32
                 || value.codePoints().anyMatch(Character::isISOControl)) {

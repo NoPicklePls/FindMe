@@ -80,8 +80,9 @@ final class SearchPage extends StackPane implements AutoCloseable {
         this.sources = sources;
         manager = new SourceManager(sources, closeBehavior, this::setDemo, this::focusInput);
         organize = new OrganizePanel(worker, actions, this::focusInput, classifier);
+        organize.filing = cloud.filing;
         workspace = new WorkspacePage(frame, worker, this::repository, actions, back, () -> enter(false),
-                () -> demo ? null : active, classifier);
+                () -> demo ? null : active, classifier, cloud.filing);
         getChildren().addAll(manager, organize, workspace);
         organize.onManage(id -> showWorkspace(id));
         actions.attach(this, content, manager, organize, this::openOrganizer);

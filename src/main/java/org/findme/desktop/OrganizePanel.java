@@ -60,6 +60,7 @@ final class OrganizePanel extends StackPane {
     private Task<?> pending;
     private boolean saving;
     private final FileClassifier classifier;
+    FilingQueue filing;
     private java.util.function.LongConsumer manage;
 
     void onManage(java.util.function.LongConsumer manage) { this.manage = manage; }
@@ -130,7 +131,9 @@ final class OrganizePanel extends StackPane {
         this.repository = repository;
         this.rows = rows;
         reference = selected == null ? null : selected.file();
-        workspace = new WorkspaceControls(this, new WorkspaceStore(repository, classifier));
+        var store = new WorkspaceStore(repository, classifier);
+        if (filing != null) filing.attach(store, repository);
+        workspace = new WorkspaceControls(this, store);
         files.setSampleRoot(sampleRoot);
         library.setText(sampleRoot != null ? "样例库 · 退出后清空" : "我的文件库");
         actions.hideMenu();
