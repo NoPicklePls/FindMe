@@ -17,6 +17,57 @@ import java.util.stream.IntStream;
 import static org.junit.jupiter.api.Assertions.*;
 
 class CandidateReviewTest {
+    private static final CloudAssistant.SearchProposal CERTIFICATE = new CloudAssistant.SearchProposal(
+            "", "", "", 0, "实习", List.of(), "证明", List.of());
+
+    @Test void protectsNamedCopiesEvenWhenCloudPrefersAssessmentForm() throws Exception {
+        var ai = new CloudAssistant();
+        ai.enable((task, json) -> {
+            assertTrue(json.contains("实习证明_[已隐藏].pdf"), json);
+            assertFalse(json.contains("张三"));
+            return """
+                    {"choices":[{"id":1,"level":"high","reason":"证明原件"},
+                                {"id":2,"level":"possible","reason":"鉴定材料"}],"more":[]}
+                    """;
+        }, false, true);
+        var rows = CandidateReview.run(ai, "帮我找我的实习证明", CERTIFICATE, List.of(
+                row("实习证明.docx", "实习证明"), row("实习生鉴定表.docx", "实习"),
+                row("实习证明_张三.pdf", ""), row("实习_盖章_证明.jpg", ""),
+                row("信件.txt", "实习证明")), p -> fail(), () -> {}, s -> {});
+        assertEquals(List.of("实习证明.docx", "实习证明_张三.pdf", "实习_盖章_证明.jpg", "实习生鉴定表.docx"),
+                rows.stream().filter(r -> !r.weak()).map(r -> r.file().fileName()).toList());
+        assertTrue(rows.get(1).reason().contains("文件名"));
+        assertTrue(rows.getLast().weak());
+    }
+
+    @Test void protectsMatchesOutsideReviewBudgetWithoutAnotherRequest() throws Exception {
+        var ai = new CloudAssistant();
+        var calls = new AtomicInteger();
+        ai.enable((task, json) -> {
+            calls.incrementAndGet();
+            assertFalse(json.contains("第十一份"));
+            return "{\"choices\":[],\"more\":[]}";
+        }, false, true);
+        var files = new java.util.ArrayList<>(IntStream.range(0, 10)
+                .mapToObj(i -> row("实习日记" + i + ".txt", "证明")).toList());
+        files.add(row("第十一份实习证明.pdf", ""));
+        var found = CandidateReview.run(ai, "实习证明", CERTIFICATE, files, p -> fail(), () -> {}, s -> {});
+        assertEquals(1, calls.get());
+        assertFalse(found.getFirst().weak());
+        assertEquals("第十一份实习证明.pdf", found.getFirst().file().fileName());
+        assertEquals(10, found.stream().filter(Result::weak).count());
+    }
+
+    @Test void redactsBothNamePositionsButKeepsDocumentTitle() {
+        for (String name : List.of("张三_实习证明.pdf", "实习证明-张三.docx", "实习证明（张三）.pdf",
+                "实习证明_张三_2025000011.pdf")) {
+            var safe = CandidateReview.describe(1, row(name, "")).name();
+            assertTrue(safe.contains("实习证明"), safe);
+            assertFalse(safe.contains("张三"), safe);
+            assertFalse(safe.contains("2025000011"), safe);
+        }
+    }
+
     private static Result row(String name, String text) {
         var f = FileMetadata.of(Path.of(name), 1, Instant.EPOCH, Instant.EPOCH);
         return new Result(f, "私人路径/课程/计网", text.isEmpty() ? List.of() :

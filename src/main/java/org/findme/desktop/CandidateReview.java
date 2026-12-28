@@ -42,11 +42,22 @@ final class CandidateReview {
             }
         }
         check.run();
-        var ranked = new ArrayList<>(selected.values());
-        ranked.sort(Comparator.comparing(r -> !high.contains(r.file().path())));
+        // 本地证据覆盖全部通过授权和筛选的结果，包括未送审的文件。保留模型同级顺序。
+        var matches = new HashMap<Path, SmartSearch.NameMatch>();
+        var hidden = new ArrayList<Result>();
         all.forEach((path, r) -> {
-            if (!selected.containsKey(path)) ranked.add(new Result(r.file(), r.folder(), r.hits(), r.reason(), true));
+            var match = SmartSearch.nameMatch(r.file(), plan);
+            if (match != SmartSearch.NameMatch.NONE) {
+                matches.put(path, match);
+                selected.putIfAbsent(path, new Result(r.file(), r.folder(), r.hits(), match.reason));
+            } else if (!selected.containsKey(path)) {
+                hidden.add(new Result(r.file(), r.folder(), r.hits(), r.reason(), true));
+            }
         });
+        var ranked = new ArrayList<>(selected.values());
+        ranked.sort(Comparator.comparing((Result r) -> matches.getOrDefault(r.file().path(), SmartSearch.NameMatch.NONE))
+                .thenComparing(r -> !high.contains(r.file().path())));
+        ranked.addAll(hidden);
         return List.copyOf(ranked);
     }
 
@@ -107,7 +118,7 @@ final class CandidateReview {
             parts.add(limit(safe.substring(start), width));
             if (parts.size() == 3) break;
         }
-        return new Candidate(id, limit(mask(row.file().fileName()), 96), limit(mask(leaf), 64),
+        return new Candidate(id, limit(maskName(row.file().fileName()), 96), limit(mask(leaf), 64),
                 limit(String.join(" … ", parts), 400));
     }
 
@@ -116,13 +127,33 @@ final class CandidateReview {
         return s.substring(0, Character.isHighSurrogate(s.charAt(size - 1)) ? size - 1 : size);
     }
 
+    // 文件名先分离扩展名，再判断独立短字段，避免只遮住下划线左侧的标题。
+    private static final java.util.regex.Pattern SHORT_FIELD = java.util.regex.Pattern.compile(
+            "(^|[_\\- .()（）【】])([\\p{IsHan}]{2,4})(?=$|[_\\- .()（）【】]|\\[编号\\])");
+    private static final Set<String> DOCUMENT_WORDS = Set.of("实习证明", "实习", "证明", "实验报告",
+            "报告", "简历", "申请表", "鉴定表", "成绩单", "合同", "证书", "盖章", "扫描件", "签字版");
+
+    private static String maskName(String name) {
+        int dot = name.lastIndexOf('.');
+        String stem = dot > 0 ? name.substring(0, dot) : name;
+        String safe = maskFields(stem);
+        if (safe.matches(".*[_\\- .()（）【】].*") || safe.contains("[编号]")) {
+            safe = SHORT_FIELD.matcher(safe).replaceAll(m -> DOCUMENT_WORDS.contains(m.group(2))
+                    ? m.group() : m.group(1) + "[已隐藏]");
+        }
+        return dot > 0 ? safe + mask(name.substring(dot)) : safe;
+    }
+
     private static String mask(String s) {
+        return maskFields(s).replaceAll("(^|[_\\-])\\p{IsHan}{2,4}(?=[_\\-]|\\[编号\\])", "$1[已隐藏]");
+    }
+
+    private static String maskFields(String s) {
         return s.replaceAll("(?i)(?:[a-z]:[\\\\/]|\\\\\\\\|(?<![a-z0-9])/)[^\\r\\n，。；]*", "[路径]")
                 .replaceAll("[\\w.+-]{1,128}@[\\w.-]{1,128}", "[邮箱]")
                 .replaceAll("(?i)(?:姓名|学生|作者|学号|密码|token|api[_ -]?key)\\s*[:：=]?\\s*[^\\s，。；]+", "[隐私]")
                 .replaceAll("(?i)sk-[a-z0-9_-]{8,}", "[密钥]")
                 .replaceAll("\\d{6,}[xX]?", "[编号]")
-                .replaceAll("(^|[_\\-])\\p{IsHan}{2,4}(?=[_\\-]|\\[编号\\])", "$1[已隐藏]")
                 .replaceAll("[\\p{Cntrl}\\\\/:]", " ").strip();
     }
 }

@@ -72,7 +72,31 @@ final class SmartSearch {
     }
 
     private record Evidence(int score, String reason) {}
-    private record Ranked(Result row, int score) {}
+    private record Ranked(Result row, int score, NameMatch match) {}
+
+    /** 只用原始文件名和主检索词判断。目录、正文和扩展词不能触发保留。 */
+    enum NameMatch {
+        TITLE("文件名匹配完整标题"), BOTH("文件名同时匹配主题和用途"), NONE("");
+        final String reason;
+        NameMatch(String reason) { this.reason = reason; }
+    }
+
+    static NameMatch nameMatch(FileMetadata file, SearchProposal plan) {
+        String name = file.fileName().toLowerCase(Locale.ROOT);
+        int dot = name.lastIndexOf('.');
+        String stem = dot > 0 ? name.substring(0, dot) : name;
+        String topic = plan.topic().toLowerCase(Locale.ROOT);
+        String purpose = plan.purpose().toLowerCase(Locale.ROOT);
+        if (!topic.isBlank() && !purpose.isBlank()) {
+            if (stem.contains(topic + purpose)) return NameMatch.TITLE;
+            if (stem.contains(topic) && stem.contains(purpose)) return NameMatch.BOTH;
+        } else {
+            String title = topic.isBlank() ? purpose : topic;
+            if (title.isBlank()) title = plan.fileName().toLowerCase(Locale.ROOT);
+            if (!title.isBlank() && (stem.contains(title) || name.equals(title))) return NameMatch.TITLE;
+        }
+        return NameMatch.NONE;
+    }
 
     static List<Result> find(ScanRepository repo, Path demo, Set<Long> online, String location,
                              SearchFilter filter, SearchProposal plan, BooleanSupplier cancelled)
@@ -143,7 +167,8 @@ final class SmartSearch {
             if (!plan.content().isEmpty()) reasons.add("正文含 " + plan.content());
             if (reasons.isEmpty()) reasons.add("符合筛选条件");
             int score = theme.score * 2 + use.score + (theme.score > 0 && use.score > 0 ? 50 : 0);
-            ranked.add(new Ranked(new Result(file, folder, paragraphs, String.join("   ·   ", reasons), !topics.isEmpty() && theme.score == 0), score));
+            ranked.add(new Ranked(new Result(file, folder, paragraphs, String.join("   ·   ", reasons),
+                    !topics.isEmpty() && theme.score == 0), score, nameMatch(file, plan)));
         }
         if (!versions.equals(repo.versions())) throw new CancellationException("来源已改变");
         ranked.replaceAll(item -> {
@@ -151,10 +176,10 @@ final class SmartSearch {
             var path = row.file().path();
             if (!useOnly.contains(path) || neighbors.getOrDefault(path.getParent(), 0) < 2) return item;
             return new Ranked(new Result(row.file(), row.folder(), row.hits(),
-                    row.reason() + "   ·   同目录有相关资料", row.weak()), item.score() + 8);
+                    row.reason() + "   ·   同目录有相关资料", row.weak()), item.score() + 8, item.match());
         });
         // 稳定排序，同分沿用按修改时间倒序、路径升序的原列表。
-        ranked.sort(Comparator.comparing((Ranked item) -> item.row().weak())
+        ranked.sort(Comparator.comparing(Ranked::match).thenComparing(item -> item.row().weak())
                 .thenComparing(Comparator.comparingInt(Ranked::score).reversed()));
         return ranked.stream().map(Ranked::row).toList();
     }
