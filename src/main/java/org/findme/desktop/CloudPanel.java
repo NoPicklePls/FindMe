@@ -28,7 +28,7 @@ final class CloudPanel extends StackPane implements AutoCloseable {
     private final ExecutorService worker = Executors.newSingleThreadExecutor(Thread.ofPlatform()
             .daemon().name("findme-cloud").factory());
     private final Label status = label("", "source-muted");
-    private final AiPreferences preferences = new AiPreferences(java.nio.file.Path.of("data/library/ai.properties"));
+    private final AiPreferences preferences = new AiPreferences(org.findme.AppPaths.LIBRARY.resolve("ai.properties"));
     private String currentKey = "";
     private boolean remembered, permissions;
     private String warning = "";

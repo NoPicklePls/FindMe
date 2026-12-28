@@ -1,7 +1,7 @@
 <configuration>
     <!-- 日志单独写入文件，终端只输出命令结果。 -->
     <appender name="FILE" class="ch.qos.logback.core.FileAppender">
-        <file>logs/findme.log</file>
+        <file>${findme.logs:-logs}/findme.log</file>
         <append>true</append>
         <encoder>
             <charset>UTF-8</charset>

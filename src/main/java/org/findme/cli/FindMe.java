@@ -13,10 +13,14 @@ import java.util.Set;
 import java.util.concurrent.ExecutionException;
 
 public final class FindMe {
+    static {
+        System.setProperty("findme.logs", org.findme.AppPaths.HOME.resolve("logs").toString());
+    }
+
     private static final Logger LOG = LoggerFactory.getLogger(FindMe.class);
     private static final java.util.logging.Logger VECTOR_LOG =
             java.util.logging.Logger.getLogger("org.apache.lucene.internal.vectorization.VectorizationProvider");
-    private static final Path CHECK_DB = Path.of("data", "self-check.db");
+    private static final Path CHECK_DB = org.findme.AppPaths.HOME.resolve("data/self-check.db");
 
     public static void main(String[] args) {
         if (args.length == 0 || (args.length == 1 && "desktop".equals(args[0]))) {
@@ -24,11 +28,18 @@ public final class FindMe {
             FindMeDesktop.launchDesktop();
             return;
         }
+        if (LibraryCli.COMMANDS.contains(args[0])) {
+            VECTOR_LOG.setLevel(java.util.logging.Level.SEVERE);
+            var result = LibraryCli.run(org.findme.AppPaths.LIBRARY.resolve("index.db"), args);
+            System.out.writeBytes((result.json() + "\n").getBytes(StandardCharsets.UTF_8));
+            System.exit(result.code());
+            return;
+        }
         boolean searchDemo = args.length <= 2 && "search-demo".equals(args[0]);
         boolean single = args.length == 1 && Set.of("check", "scan-demo", "organize-demo").contains(args[0]);
         if (!searchDemo && !single) {
             LOG.warn("命令格式错误，期望 desktop、check、scan-demo、organize-demo 或 search-demo");
-            System.out.println("{\"error\":\"usage: java -jar target/findme.jar desktop|check|scan-demo|organize-demo|search-demo [keywords]\"}");
+            System.out.println("{\"error\":\"usage: java -jar target/findme.jar desktop|check|scan-demo|organize-demo|search-demo [keywords]|search <keywords>|detail <absolute-path>|workspaces|workspace <id>\"}");
             System.exit(2);
         }
 

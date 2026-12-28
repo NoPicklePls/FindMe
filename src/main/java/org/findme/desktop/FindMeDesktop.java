@@ -23,7 +23,7 @@ public final class FindMeDesktop extends Application {
     private SourceController sources;
     private boolean switching;
     private CloseBehavior closeBehavior;
-    private static final Path LIBRARY = Path.of("data", "library");
+    private static final Path LIBRARY = org.findme.AppPaths.LIBRARY;
     private final FileClassifier classifier;
 
     public FindMeDesktop() {
