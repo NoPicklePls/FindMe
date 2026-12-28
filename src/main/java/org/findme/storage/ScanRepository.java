@@ -78,6 +78,7 @@ public final class ScanRepository {
                     )
                     """);
             WorkspaceStore.initialize(sql);
+            WorkspaceExporter.initialize(sql);
         }
     }
 

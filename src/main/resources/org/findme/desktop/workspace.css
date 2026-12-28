@@ -53,3 +53,10 @@
 #ws-choices .list-cell { -fx-background-color: transparent; -fx-padding: 9 10; -fx-font-size: 13px; -fx-background-radius: 9; -fx-text-fill: #37465b; }
 #ws-choices .list-cell:filled:hover { -fx-background-color: #ebf0f6; }
 #ws-choices .list-cell:filled:selected { -fx-background-color: #dfeeff; -fx-text-fill: #185bac; }
+#export-files, #export-details { -fx-background-color: #f5f7fa; -fx-background-radius: 14; -fx-padding: 5; }
+#export-files .list-cell, #export-details .list-cell {
+    -fx-background-color: transparent; -fx-padding: 8 9; -fx-text-fill: #33455d; -fx-font-size: 13px;
+}
+#export-files .list-cell:filled:hover, #export-details .list-cell:filled:hover {
+    -fx-background-color: #e9eff9; -fx-background-radius: 9;
+}

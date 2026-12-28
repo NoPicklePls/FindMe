@@ -319,7 +319,10 @@ final class WorkspacePage extends StackPane implements AutoCloseable {
         });
         var add = button("添加文件", "source-primary", dialogs::pick);
         add.setGraphic(Icon.line("M12 5v14M5 12h14", 14));
-        var top = line(11, heading, count, spacer, toggle, add);
+        var export = button("导出", "ws-toggle", () ->
+                new ExportDialog(this, dialogs, rows, title, global).select());
+        export.setDisable(rows.isEmpty() && data.view().items().isEmpty());
+        var top = line(9, heading, count, spacer, toggle, export, add);
         if (global) top.getChildren().remove(add);
         Node rowsView = board ? files.board(rows) : files.list(rows, false, global);
         VBox.setVgrow(rowsView, Priority.ALWAYS);
@@ -357,18 +360,24 @@ final class WorkspacePage extends StackPane implements AutoCloseable {
 
     @FunctionalInterface interface Write { void run() throws Exception; }
 
+    <T> void runBusy(Callable<T> operation, Consumer<T> done) {
+        if (writing) return;
+        writing = true;
+        setDisable(true);
+        submit(operation, result -> {
+            writing = false;
+            setDisable(false);
+            done.accept(result);
+        });
+    }
+
     void save(Write operation, String message) {
         saveSpace(() -> { operation.run(); return null; }, message);
     }
 
     void saveSpace(Callable<Long> operation, String message) {
-        if (writing) return;
-        writing = true;
         changed = true;
-        setDisable(true);
-        submit(operation, id -> {
-            writing = false;
-            setDisable(false);
+        runBusy(operation, id -> {
             dialogs.hide();
             if (id != null) selectSpace(id);
             else refresh(false);

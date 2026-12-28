@@ -48,14 +48,20 @@ final class WorkspaceDialogs extends StackPane {
     void error(String message) { error.setText(message); }
 
     private void show(String title, Node body, String action, Runnable confirm, boolean delete) {
+        present(title, body, action, confirm, delete, "取消", page::cancelDialog);
+    }
+
+    Button present(String title, Node body, String action, Runnable confirm, boolean delete,
+                   String backText, Runnable onBack) {
         error.setText("");
         var heading = new Label(title);
         heading.setTooltip(new Tooltip(title));
         heading.getStyleClass().add("heading");
-        var back = button("取消", "source-link", page::cancelDialog);
+        var back = button(backText, "source-link", onBack);
         var ok = button(action, delete ? "source-delete" : "source-primary", confirm);
         ok.setId("ws-submit");
         var footer = line(12, back, ok);
+        if (onBack == null) footer.getChildren().remove(back);
         footer.setAlignment(Pos.CENTER_RIGHT);
         var card = new VBox(16, heading, body, error, footer);
         card.getStyleClass().addAll("source-panel", "ws-dialog");
@@ -64,7 +70,9 @@ final class WorkspaceDialogs extends StackPane {
         VBox.setVgrow(body, Priority.ALWAYS);
         getChildren().setAll(card);
         setVisible(true);
-        back.requestFocus();
+        if (onBack == null) ok.requestFocus();
+        else back.requestFocus();
+        return ok;
     }
 
     private void name(String title, String original, String hint, Consumer<String> confirm) {
