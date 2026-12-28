@@ -28,6 +28,16 @@ class CloseBehaviorTest {
     }
 
     @Test
+    void wallpaperAndTrayPreserveEachOther() throws Exception {
+        var file = directory.resolve("设置/settings.properties");
+        CloseBehavior.saveSetting(file, true);
+        CloseBehavior.saveProperty(file, "wallpaper", "LOCAL");
+        assertTrue(CloseBehavior.readSetting(file));
+        CloseBehavior.saveSetting(file, false);
+        assertEquals("LOCAL", CloseBehavior.load(file).getProperty("wallpaper"));
+    }
+
+    @Test
     void invalidChoiceCannotEnableTrayAndOtherSettingsSurvive() throws Exception {
         var file = directory.resolve("desktop.properties");
         Files.writeString(file, "keepRunning=unknown\ntheme=山湖\n");

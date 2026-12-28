@@ -49,8 +49,8 @@ final class SearchPage extends StackPane implements AutoCloseable {
     private boolean syncing;
     private Set<Long> active = Set.of();
 
-    SearchPage(WindowFrame frame, Runnable back, SourceController sources, CloseBehavior closeBehavior,
-               FileClassifier classifier, CloudPanel cloud) {
+    SearchPage(WindowFrame frame, Runnable back, SourceController sources,
+               FileClassifier classifier, CloudSession cloud) {
         smart = new SmartControls(cloud, proposal -> {
             if (proposal != null) {
                 syncing = true;
@@ -79,7 +79,7 @@ final class SearchPage extends StackPane implements AutoCloseable {
             schedule();
         });
         this.sources = sources;
-        manager = new SourceManager(sources, closeBehavior, this::setDemo, this::focusInput);
+        manager = new SourceManager(sources, this::setDemo, this::focusInput);
         organize = new OrganizePanel(worker, actions, this::focusInput, classifier);
         organize.filing = cloud.filing;
         workspace = new WorkspacePage(frame, worker, this::repository, actions, back, () -> enter(false),

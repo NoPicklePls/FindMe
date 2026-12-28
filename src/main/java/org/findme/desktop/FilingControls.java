@@ -94,7 +94,7 @@ final class FilingControls {
         tags.setSelected(prefs.tags());
         var settings = new VBox(9,new Label("工作区整理要求（可选，最多 500 字）"), rules, line(24,auto,tags));
         var help = note(queue.enabled() ? "要求随请求发送。生成方案最多使用 60 个文件名，保留手动分类。"
-                : "如需联网整理，请先在首页 AI 设置中启用工作区云端整理。");
+                : "请在首页设置的「AI 助手」中开启智能整理。");
         var operations = new FlowPane(6,8);
         var store = new FilingStore(k.repo());
         java.util.function.Consumer<Mode> run = mode -> {

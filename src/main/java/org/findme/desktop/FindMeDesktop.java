@@ -17,7 +17,8 @@ import java.nio.file.Path;
 public final class FindMeDesktop extends Application {
     private WindowFrame frame;
     private HomePage home;
-    private CloudPanel cloud;
+    private CloudSession cloud;
+    private SettingsPanel settings;
     private final BiFunction<String, String, CloudModel> modelFactory;
     private SearchPage search;
     private SourceController sources;
@@ -58,14 +59,16 @@ public final class FindMeDesktop extends Application {
         scene.getStylesheets().add(getClass().getResource("findme.css").toExternalForm());
         scene.getStylesheets().add(getClass().getResource("sources.css").toExternalForm());
         scene.getStylesheets().add(getClass().getResource("cloud.css").toExternalForm());
-        cloud = new CloudPanel(modelFactory, text -> {
+        cloud = new CloudSession(modelFactory, text -> {
             if (switching) return;
             openSearch(false);
             search.smartSearch(text);
-        }, () -> home.focusInput());
+        });
         home = new HomePage(frame, () -> openSearch(false), () -> openSearch(true), cloud);
-        home.disableProperty().bind(cloud.visibleProperty());
-        frame.getChildren().addAll(home, cloud);
+        settings = new SettingsPanel(home, cloud, closeBehavior);
+        home.disableProperty().bind(settings.visibleProperty());
+        home.settings.setOnAction(e -> { if (!switching) settings.open(); });
+        frame.getChildren().addAll(home, settings);
         stage.setScene(scene);
         switching = true;
         home.setOpacity(0);
@@ -82,7 +85,7 @@ public final class FindMeDesktop extends Application {
     private void openSearch(boolean workspace) {
         if (switching) return;
         if (search == null) {
-            search = new SearchPage(frame, () -> switchPage(false), sources, closeBehavior, classifier, cloud);
+            search = new SearchPage(frame, () -> switchPage(false), sources, classifier, cloud);
             frame.getChildren().add(1, search);
             // 首次创建控件和排版的耗时不计入动画进度。
             frame.applyCss();
@@ -119,6 +122,7 @@ public final class FindMeDesktop extends Application {
 
     @Override
     public void stop() {
+        if (settings != null) settings.close();
         if (cloud != null) cloud.close();
         if (closeBehavior != null) closeBehavior.close();
         if (search != null) {

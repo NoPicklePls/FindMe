@@ -18,6 +18,8 @@ final class Icon {
     static final String DOWN = "M12 4v16m-7-7 7 7 7-7";
     static final String MESSAGE = "M8 3.5h8a5.5 5.5 0 0 1 5.5 5.5v4a5.5 5.5 0 0 1-5.5 5.5h-5L5 21v-3.4A5.5 5.5 0 0 1 2.5 13V9A5.5 5.5 0 0 1 8 3.5ZM8 9h8M8 13h5";
 
+    static final String GEAR = "M9.5 4l.6-2h3.8l.6 2 2.2 1.2 2.2-.4 2 3.4-1.5 1.7v4.2l1.5 1.7-2 3.4-2.2-.4-2.2 1.2-.6 2h-3.8l-.6-2-2.2-1.2-2.2.4-2-3.4 1.5-1.7V9.9L3.1 8.2l2-3.4 2.2.4ZM15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0";
+
     private Icon() {
     }
 

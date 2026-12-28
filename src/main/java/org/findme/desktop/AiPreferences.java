@@ -8,8 +8,20 @@ import java.util.UUID;
 
 /** 文件中只写入固定的偏好字段。凭据按本地库目录隔离。 */
 final class AiPreferences {
-    record Options(String model, boolean remember, boolean permissions, boolean search,
-                   boolean review, boolean filing, boolean content) {}
+    record Options(String model, boolean remember, boolean enabled, boolean search,
+                   boolean review, boolean filing, boolean content) {
+        Options power(boolean on) { return new Options(model, remember, on, search, review, filing, content); }
+        Options search(boolean on, boolean analyze) {
+            return new Options(model, remember, enabled, on, on && analyze, filing, content);
+        }
+        Options filing(boolean on, boolean extra) {
+            return new Options(model, remember, enabled, search, review, on, on && extra);
+        }
+        Options connection(String name, boolean saved) {
+            return new Options(name, saved, enabled, search, review, filing, content);
+        }
+        Options cleared() { return new Options(model, false, false, false, false, false, false); }
+    }
     private final Path file;
     private final WindowsCredential credential;
 
@@ -26,7 +38,9 @@ final class AiPreferences {
         boolean search = flag(p,"search");
         boolean filing = permissions && flag(p,"filing");
         String model = "deepseek-v4-pro".equals(p.getProperty("model")) ? "deepseek-v4-pro" : "deepseek-flash";
-        return new Options(model,flag(p,"rememberKey"),permissions,search,
+        // 旧配置只恢复用户当时明确要求记住的文件权限。
+        boolean enabled = p.containsKey("enabled") ? flag(p,"enabled") : search || filing;
+        return new Options(model,flag(p,"rememberKey"),enabled,search,
                 search && permissions && flag(p,"review"),filing,filing && flag(p,"content"));
     }
 
@@ -37,11 +51,12 @@ final class AiPreferences {
         var p = new Properties();
         p.setProperty("model",o.model());
         p.setProperty("rememberKey",Boolean.toString(o.remember()));
-        p.setProperty("rememberPermissions",Boolean.toString(o.permissions()));
+        p.setProperty("enabled",Boolean.toString(o.enabled()));
+        p.setProperty("rememberPermissions","true");
         p.setProperty("search",Boolean.toString(o.search()));
-        p.setProperty("review",Boolean.toString(o.permissions() && o.review()));
-        p.setProperty("filing",Boolean.toString(o.permissions() && o.filing()));
-        p.setProperty("content",Boolean.toString(o.permissions() && o.content()));
+        p.setProperty("review",Boolean.toString(o.review()));
+        p.setProperty("filing",Boolean.toString(o.filing()));
+        p.setProperty("content",Boolean.toString(o.content()));
         Files.createDirectories(file.getParent());
         Path tmp = Files.createTempFile(file.getParent(),"findme-ai-", ".tmp");
         try {

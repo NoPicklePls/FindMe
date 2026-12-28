@@ -1,18 +1,72 @@
-#ai-settings {
-    -fx-background-color: rgba(249,252,255,.72); -fx-background-radius: 22;
-    -fx-padding: 10 15; -fx-font-size: 13px; -fx-text-fill: #213b4f; -fx-graphic-text-gap: 8;
+.settings-overlay {
+    -fx-background-color: rgba(13, 24, 42, .23); -fx-padding: 16 22;
 }
-#ai-settings:hover { -fx-background-color: rgba(255,255,255,.92); }
-.cloud-card { -fx-padding: 26; }
-.cloud-card .text-field, .cloud-card .combo-box {
-    -fx-background-color: #f2f5f9; -fx-background-radius: 13;
-    -fx-border-color: #e7edf5; -fx-border-radius: 13; -fx-font-size: 14px;
+.settings-panel {
+    -fx-background-color: #fbfcfe; -fx-background-radius: 25;
+    -fx-effect: dropshadow(gaussian, rgba(14, 29, 54, .22), 48, .08, 0, 15);
 }
-.cloud-card .text-field { -fx-padding: 9 13; }
-.cloud-card .combo-box { -fx-padding: 5 2; }
-.cloud-card .text-field:focused { -fx-border-color: #9dbff1; }
-.cloud-card .check-box { -fx-padding: 7 0 0 0; -fx-font-size: 14px; }
-#ai-status { -fx-text-fill: #386194; -fx-font-size: 13px; }
+.settings-sidebar {
+    -fx-padding: 24 13 21 13; -fx-pref-width: 174; -fx-min-width: 174; -fx-max-width: 174;
+    -fx-background-color: #edf1f6; -fx-background-radius: 25 0 0 25;
+}
+.settings-brand { -fx-font-size: 21px; -fx-font-weight: bold; -fx-padding: 0 14 18 14; }
+.settings-title { -fx-font-size: 21px; -fx-font-weight: bold; -fx-text-fill: #192639; }
+.settings-nav { -fx-alignment: center-left; -fx-padding: 11 14; -fx-graphic-text-gap: 11; -fx-text-fill: #39475b; }
+.settings-nav:hover { -fx-background-color: #e2e9f2; }
+.settings-nav:active, .settings-nav:active:hover { -fx-background-color: #d7e7ff; -fx-text-fill: #175cba; -fx-font-weight: bold; }
+.settings-nav:active .glyph { -fx-stroke: #175cba; }
+.settings-version { -fx-padding: 0 14; -fx-font-family: "Segoe UI"; -fx-text-fill: #728195; -fx-font-size: 12px; }
+.settings-main { -fx-padding: 24 25 14 27; }
+.settings-body { -fx-padding: 1 3 3 1; }
+.settings-close, .settings-back { -fx-min-width: 30; -fx-min-height: 30; -fx-background-radius: 17; }
+.settings-close { -fx-background-color: #edf0f4; }
+.settings-close:hover { -fx-background-color: #dfe6ef; }
+.settings-panel .button, .settings-switch, .settings-panel .combo-box { -fx-cursor: hand; }
+.settings-group {
+    -fx-background-color: white; -fx-background-radius: 16; -fx-border-color: #e3e8ef;
+    -fx-border-radius: 16; -fx-padding: 1 16;
+}
+.settings-row { -fx-padding: 10 0; -fx-min-height: 49; }
+.settings-caption { -fx-font-size: 14px; -fx-text-fill: #1d2c41; }
+.settings-rule { -fx-background-color: #ebeff4; -fx-min-height: 1; -fx-max-height: 1; }
+.settings-action { -fx-text-fill: #2266c2; -fx-font-size: 13px; -fx-padding: 6 10; -fx-background-radius: 10; }
+.settings-action:hover { -fx-background-color: #e6efff; }
+.settings-primary { -fx-padding: 9 18; -fx-text-fill: white; -fx-background-color: #246ada; -fx-background-radius: 18; }
+.settings-primary:hover { -fx-background-color: #175cc9; }
+.settings-hint { -fx-font-size: 12px; -fx-text-fill: #637287; -fx-line-spacing: 3; }
+.settings-text { -fx-text-fill: #34475c; -fx-line-spacing: 5; }
+.settings-group > .settings-hint, .settings-group > .settings-text { -fx-padding: 16 0; }
+.settings-warning { -fx-font-size: 13px; -fx-text-fill: #a75121; }
+.settings-panel .combo-box { -fx-background-color: #f0f4fa; -fx-font-size: 13px; -fx-padding: 2; }
+.settings-panel .password-field { -fx-padding: 13 0; -fx-font-size: 14px; }
+.settings-switch, .settings-switch:hover, .settings-switch:focused {
+    -fx-background-insets: 0; -fx-background-radius: 13; -fx-background-color: #bac3d0;
+    -fx-min-width: 40; -fx-max-width: 40; -fx-min-height: 24; -fx-max-height: 24;
+    -fx-content-display: graphic-only; -fx-padding: 0; -fx-alignment: center;
+}
+.settings-switch:selected, .settings-switch:selected:focused { -fx-background-color: #3176df; }
+.settings-switch:focus-visible { -fx-effect: dropshadow(gaussian, #619dea, 6, .25, 0, 0); }
+.switch-knob {
+    -fx-background-color: white; -fx-background-radius: 12;
+    -fx-pref-width: 18; -fx-min-width: 18; -fx-max-width: 18;
+    -fx-pref-height: 18; -fx-min-height: 18; -fx-max-height: 18;
+    -fx-effect: dropshadow(gaussian, rgba(12,34,62,.20), 4, .12, 0, 1);
+}
+.wallpaper-name {
+    -fx-padding: 5 12; -fx-font-size: 12px; -fx-text-fill: white;
+    -fx-background-radius: 14; -fx-background-color: rgba(11,26,36,.54);
+}
+.wallpaper-item {
+    -fx-padding: 2; -fx-border-color: transparent; -fx-border-radius: 13;
+    -fx-border-width: 2; -fx-content-display: graphic-only;
+}
+.wallpaper-item:hover { -fx-border-color: #afc9ed; }
+.local-image {
+    -fx-padding: 4; -fx-text-fill: #465d78; -fx-background-color: #eff3f8;
+    -fx-border-radius: 12; -fx-border-color: #d2dce8; -fx-border-style: dashed;
+    -fx-font-size: 13px; -fx-content-display: top; -fx-graphic-text-gap: 4;
+}
+.local-image:hover { -fx-background-color: #e2ecfa; }
 #smart-mode { -fx-background-color: transparent; -fx-text-fill: #405879; -fx-padding: 6 10; -fx-background-radius: 16; }
 #smart-mode:hover { -fx-background-color: #e7edf7; }
 #smart-mode:selected { -fx-background-color: #2268cf; -fx-text-fill: white; }

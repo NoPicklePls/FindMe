@@ -142,7 +142,7 @@ final class CloseBehavior implements AutoCloseable {
         return Boolean.parseBoolean(load(file).getProperty("keepRunning"));
     }
 
-    private static Properties load(Path file) throws IOException {
+    static Properties load(Path file) throws IOException {
         var settings = new Properties();
         if (Files.notExists(file)) return settings;
         try (var in = Files.newBufferedReader(file)) {
@@ -154,8 +154,12 @@ final class CloseBehavior implements AutoCloseable {
     }
 
     static void saveSetting(Path file, boolean enabled) throws IOException {
+        saveProperty(file, "keepRunning", Boolean.toString(enabled));
+    }
+
+    static synchronized void saveProperty(Path file, String name, String value) throws IOException {
         var settings = load(file);
-        settings.setProperty("keepRunning", Boolean.toString(enabled));
+        settings.setProperty(name, value);
         var directory = file.toAbsolutePath().getParent();
         Files.createDirectories(directory);
         var temporary = Files.createTempFile(directory, "findme-", ".tmp");

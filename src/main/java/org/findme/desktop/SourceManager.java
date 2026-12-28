@@ -5,7 +5,6 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
-import javafx.scene.control.CheckBox;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuItem;
@@ -23,7 +22,6 @@ import org.findme.access.AccessLevel;
 import org.findme.desktop.LocalLibrary.Source;
 import org.findme.model.ScanResult;
 
-import java.io.IOException;
 import java.nio.file.Path;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -49,7 +47,7 @@ final class SourceManager extends StackPane {
     private final Label summary = label("", "source-muted");
     private boolean demo;
 
-    SourceManager(SourceController controller, CloseBehavior settings, Consumer<Boolean> switchLibrary,
+    SourceManager(SourceController controller, Consumer<Boolean> switchLibrary,
                   Runnable focusSearch) {
         this.controller = controller;
         this.switchLibrary = switchLibrary;
@@ -94,21 +92,9 @@ final class SourceManager extends StackPane {
             dismiss();
             switchLibrary.accept(!demo);
         });
-        var tray = new CheckBox("关闭窗口后留在系统托盘");
-        tray.setSelected(settings.keepRunning());
-        tray.setDisable(!settings.available());
-        tray.setOnAction(e -> {
-            try {
-                settings.setKeepRunning(tray.isSelected());
-                error.setText("");
-            } catch (IOException ex) {
-                tray.setSelected(settings.keepRunning());
-                error.setText("未能保存关闭偏好，请检查数据目录权限");
-            }
-        });
         var spacer = new Region();
         grow(spacer);
-        var bottom = line(8, tray, spacer, change);
+        var bottom = line(8, spacer, change);
         bottom.getStyleClass().add("source-footer");
         list.setPadding(new Insets(20, 24, 18, 24));
         list.getChildren().addAll(top, line(8, summary, refreshAll), scroll(rows), bottom);

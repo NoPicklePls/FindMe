@@ -7,17 +7,14 @@ import javafx.animation.PauseTransition;
 import javafx.animation.Timeline;
 import javafx.beans.binding.Bindings;
 import javafx.beans.value.ChangeListener;
-import javafx.css.PseudoClass;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Group;
 import javafx.scene.control.Button;
-import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.scene.effect.BoxBlur;
 import javafx.scene.image.Image;
-import javafx.scene.image.ImageView;
 import javafx.scene.layout.Background;
 import javafx.scene.layout.BackgroundImage;
 import javafx.scene.layout.BackgroundPosition;
@@ -29,10 +26,8 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.shape.Rectangle;
-import javafx.stage.FileChooser;
 import javafx.util.Duration;
 
-import java.io.File;
 
 /** 首页提交直接进入智能搜索，普通的文件查找入口始终在本地运行。 */
 final class HomePage extends StackPane {
@@ -45,12 +40,10 @@ final class HomePage extends StackPane {
     private final Region workspaceBubble;
     private boolean fromWorkspace;
     private final Group glassMask = new Group();
-    private final Image lake = new Image(getClass().getResource("lake.jpg").toExternalForm());
-    private final Image hills = new Image(getClass().getResource("hills.jpg").toExternalForm());
-    private Image selected;
-    private Image loading;
+    final Wallpaper background = new Wallpaper();
+    final Button settings = Icon.button("设置", Icon.GEAR);
 
-    HomePage(WindowFrame frame, Runnable openSearch, Runnable openWorkspace, CloudPanel cloud) {
+    HomePage(WindowFrame frame, Runnable openSearch, Runnable openWorkspace, CloudSession cloud) {
         getStyleClass().add("home");
         // 共用一层模糊底图，只在输入框和气泡的轮廓内显示，文字和图标保持清晰。
         var blurred = new Region();
@@ -94,15 +87,10 @@ final class HomePage extends StackPane {
         notice.setVisible(false);
         dismiss.setOnFinished(event -> notice.setVisible(false));
         getChildren().addAll(wallpaper, shade, frost, header, center, notice);
-        backgroundMenu();
-        var settings = new Button("AI 设置", Icon.line(Icon.FILTER, 16));
-        settings.setId("ai-settings");
-        settings.setOnAction(e -> cloud.settings());
-        settings.opacityProperty().bind(center.opacityProperty());
-        setAlignment(settings, Pos.BOTTOM_LEFT);
-        setMargin(settings, new Insets(0, 0, 21, 23));
-        getChildren().add(settings);
-        useImage(lake);
+        settingsButton();
+        useImage(background.lake);
+        background.image.addListener((o, before, value) -> useImage(value));
+        background.restore();
     }
 
     void focusInput() {
@@ -133,7 +121,7 @@ final class HomePage extends StackPane {
         control.layoutBoundsProperty().addListener((o, old, value) -> fit.run());
     }
 
-    private HBox taskBar(CloudPanel cloud) {
+    private HBox taskBar(CloudSession cloud) {
         prompt.setId("ai-query");
         prompt.setPromptText("想找什么文件？试试用一句话描述");
         prompt.setAccessibleText("输入任务");
@@ -153,8 +141,9 @@ final class HomePage extends StackPane {
         return bar;
     }
 
-    private void backgroundMenu() {
-        var pick = Icon.button("更换背景", Icon.IMAGE);
+    private void settingsButton() {
+        var pick = settings;
+        pick.setId("settings");
         frostBehind(pick);
         pick.opacityProperty().bind(center.opacityProperty());
         pick.getStyleClass().add("pick");
@@ -162,25 +151,7 @@ final class HomePage extends StackPane {
         setMargin(pick, new Insets(0, 23, 21, 0));
         getChildren().add(pick);
 
-        var menu = new Flyout(this, pick, Pos.BOTTOM_RIGHT);
-        animatePicker(pick, menu);
-        setMargin(menu, new Insets(0, 23, 69, 0));
-        var title = new Label("首页背景");
-        title.getStyleClass().add("panel-title");
-        var choices = new HBox(12, preset("山间静湖", lake, menu), preset("远山草坡", hills, menu));
-        var local = new Button("选择本地图片", Icon.line("M12 4v16M4 12h16", 16));
-        local.setMaxWidth(Double.MAX_VALUE);
-        local.getStyleClass().add("choose-local");
-        local.setOnAction(event -> {
-            menu.setVisible(false);
-            chooseImage();
-        });
-        menu.getChildren().addAll(title, choices, local);
-    }
-
-    private void animatePicker(Button pick, Flyout menu) {
-        // 右边缘保持静止，逐步露出整行文字，避免重排时出现省略号。
-        var label = new Label("更换背景");
+        var label = new Label("设置");
         label.setMinWidth(USE_PREF_SIZE);
         var slot = new StackPane(label);
         slot.setAlignment(Pos.CENTER_LEFT);
@@ -192,71 +163,29 @@ final class HomePage extends StackPane {
         clip.widthProperty().bind(slot.widthProperty());
         clip.heightProperty().bind(slot.heightProperty());
         slot.setClip(clip);
-        var content = new HBox(pick.getGraphic(), slot);
+        var gear = pick.getGraphic();
+        var content = new HBox(gear, slot);
         content.setAlignment(Pos.CENTER_LEFT);
         pick.setGraphic(content);
 
         var ease = Interpolator.SPLINE(0.36, 0, 0.3, 1);
         var reveal = new Timeline(
                 new KeyFrame(Duration.ZERO, new KeyValue(slot.prefWidthProperty(), 0),
-                        new KeyValue(slot.opacityProperty(), 0)),
-                new KeyFrame(Duration.millis(235), new KeyValue(slot.prefWidthProperty(), 62, ease),
-                        new KeyValue(slot.opacityProperty(), 1, Interpolator.EASE_BOTH)));
+                        new KeyValue(gear.rotateProperty(), 0), new KeyValue(slot.opacityProperty(), 0)),
+                new KeyFrame(Duration.millis(235), new KeyValue(slot.prefWidthProperty(), 35, ease),
+                        new KeyValue(gear.rotateProperty(), 48, ease), new KeyValue(slot.opacityProperty(), 1, Interpolator.EASE_BOTH)));
         reveal.setRate(-1.25);
         ChangeListener<Boolean> update = (o, old, value) -> {
-            boolean expand = pick.isHover() || pick.isFocusVisible() || menu.isVisible();
+            boolean expand = pick.isHover() || pick.isFocusVisible();
             if (expand == (reveal.getRate() > 0)) return;
             reveal.setRate(expand ? 1 : -1.25);
             reveal.play();
         };
         pick.hoverProperty().addListener(update);
         pick.focusVisibleProperty().addListener(update);
-        menu.visibleProperty().addListener(update);
-    }
-
-    private Button preset(String name, Image image, Flyout menu) {
-        var picture = new ImageView(image);
-        picture.setFitWidth(106);
-        picture.setFitHeight(66);
-        var clip = new Rectangle(106, 66);
-        clip.setArcWidth(18);
-        clip.setArcHeight(18);
-        picture.setClip(clip);
-        var choice = new Button(name, picture);
-        choice.setContentDisplay(ContentDisplay.TOP);
-        choice.getStyleClass().add("preset");
-        menu.visibleProperty().addListener((o, old, show) ->
-                choice.pseudoClassStateChanged(PseudoClass.getPseudoClass("selected"), image == selected));
-        choice.setOnAction(event -> {
-            useImage(image);
-            menu.setVisible(false);
-        });
-        return choice;
-    }
-
-    private void chooseImage() {
-        var dialog = new FileChooser();
-        dialog.setTitle("选择首页背景");
-        dialog.getExtensionFilters().add(new FileChooser.ExtensionFilter("图片", "*.png", "*.jpg", "*.jpeg"));
-        File file = dialog.showOpenDialog(getScene().getWindow());
-        if (file != null) loadBackground(file);
-    }
-
-    private void loadBackground(File file) {
-        var image = new Image(file.toURI().toString(), 2560, 1600, true, true, true);
-        loading = image;
-        image.progressProperty().addListener((o, old, progress) -> {
-            if (progress.doubleValue() == 1 && loading == image) {
-                loading = null;
-                if (image.isError()) message("无法打开图片，请选择 JPG 或 PNG");
-                else useImage(image);
-            }
-        });
     }
 
     private void useImage(Image image) {
-        loading = null;
-        selected = image;
         var cover = new BackgroundSize(-1, -1, false, false, false, true);
         wallpaper.setBackground(new Background(new BackgroundImage(image, BackgroundRepeat.NO_REPEAT,
                 BackgroundRepeat.NO_REPEAT, BackgroundPosition.CENTER, cover)));

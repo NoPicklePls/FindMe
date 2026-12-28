@@ -14,7 +14,7 @@ import java.util.function.Consumer;
 /** 模式切换、输入、编辑标签都不发送文本。只有主动提交才能启动一次搜索流程。 */
 final class SmartControls extends HBox implements AutoCloseable {
     final ToggleButton toggle = new ToggleButton("智能");
-    private final CloudPanel cloud;
+    private final CloudSession cloud;
     private final Consumer<SearchProposal> apply;
     private final ExecutorService worker = Executors.newSingleThreadExecutor(
             Thread.ofPlatform().daemon().name("findme-expand").factory());
@@ -25,7 +25,7 @@ final class SmartControls extends HBox implements AutoCloseable {
     private String message = "";
     private String submittedText = "";
 
-    SmartControls(CloudPanel cloud, Consumer<SearchProposal> apply) {
+    SmartControls(CloudSession cloud, Consumer<SearchProposal> apply) {
         super(6);
         this.cloud = cloud;
         this.apply = apply;
@@ -58,7 +58,7 @@ final class SmartControls extends HBox implements AutoCloseable {
     void edit() {
         cancel();
         plan = null;
-        message = cloud.enabled() ? "回车提交到云端 · 输入时仅查本地" : "本地智能搜索 · 可在首页 AI 设置开启云端扩展";
+        message = cloud.enabled() ? "回车提交到云端 · 输入时仅查本地" : "本地智能搜索 · 可在设置中的「AI 助手」开启智能搜索";
         render();
     }
 
