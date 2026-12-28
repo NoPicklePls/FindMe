@@ -34,7 +34,7 @@ import javafx.util.Duration;
 
 import java.io.File;
 
-/** 首页只提供导航和临时换图。任务内容留在输入框内，不提交、不记录。 */
+/** 首页输入交给确认面板，普通的文件查找入口始终在本地运行。 */
 final class HomePage extends StackPane {
     private final TextField prompt = new TextField();
     private final Label notice = new Label();
@@ -50,7 +50,7 @@ final class HomePage extends StackPane {
     private Image selected;
     private Image loading;
 
-    HomePage(WindowFrame frame, Runnable openSearch, Runnable openWorkspace) {
+    HomePage(WindowFrame frame, Runnable openSearch, Runnable openWorkspace, CloudPanel cloud) {
         getStyleClass().add("home");
         // 共用一层模糊底图，只在输入框和气泡的轮廓内显示，文字和图标保持清晰。
         var blurred = new Region();
@@ -81,7 +81,7 @@ final class HomePage extends StackPane {
             notice.setVisible(false);
             openWorkspace.run();
         });
-        center.getChildren().addAll(taskBar(), dock);
+        center.getChildren().addAll(taskBar(cloud), dock);
         frost.opacityProperty().bind(center.opacityProperty());
         center.setMaxHeight(USE_PREF_SIZE);
         center.maxWidthProperty().bind(Bindings.min(566, Bindings.max(400, widthProperty().multiply(0.51))));
@@ -95,6 +95,13 @@ final class HomePage extends StackPane {
         dismiss.setOnFinished(event -> notice.setVisible(false));
         getChildren().addAll(wallpaper, shade, frost, header, center, notice);
         backgroundMenu();
+        var settings = new Button("AI 设置", Icon.line(Icon.FILTER, 16));
+        settings.setId("ai-settings");
+        settings.setOnAction(e -> cloud.settings(""));
+        settings.opacityProperty().bind(center.opacityProperty());
+        setAlignment(settings, Pos.BOTTOM_LEFT);
+        setMargin(settings, new Insets(0, 0, 21, 23));
+        getChildren().add(settings);
         useImage(lake);
     }
 
@@ -126,14 +133,18 @@ final class HomePage extends StackPane {
         control.layoutBoundsProperty().addListener((o, old, value) -> fit.run());
     }
 
-    private HBox taskBar() {
-        prompt.setPromptText("想让我帮你做什么？");
+    private HBox taskBar(CloudPanel cloud) {
+        prompt.setId("ai-query");
+        prompt.setPromptText("想找什么文件？试试用一句话描述");
         prompt.setAccessibleText("输入任务");
         HBox.setHgrow(prompt, Priority.ALWAYS);
         var send = Icon.button("提交任务", Icon.UP);
         send.getStyleClass().add("send");
         send.disableProperty().bind(prompt.textProperty().map(String::isBlank));
-        send.setOnAction(event -> message("AI 助手尚未接入，任务未发送"));
+        send.setOnAction(event -> {
+            fromWorkspace = false;
+            cloud.confirm(prompt.getText().strip());
+        });
         prompt.setOnAction(event -> send.fire());
         var bar = new HBox(12, Icon.line(Icon.MESSAGE, 21), prompt, send);
         frostBehind(bar);

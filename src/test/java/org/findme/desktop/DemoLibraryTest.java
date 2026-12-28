@@ -22,6 +22,19 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DemoLibraryTest {
     @Test
+    void combinedSearchRequiresNameContentTypeAndDate() throws Exception {
+        try (var library = DemoLibrary.open()) {
+            var recent = library.search("线程池", CONTENT, SearchFilters.range("txt", 14, 0), "", "实验报告");
+            assertEquals(List.of("课程资料/定稿", "课程资料/初稿"),
+                    recent.stream().map(LibrarySearch.Result::folder).toList());
+            assertTrue(recent.stream().allMatch(item -> !item.hits().isEmpty()));
+            assertEquals(1, library.search("线程池", CONTENT, SearchFilters.range("txt", 2, 0), "", "实验报告").size());
+            assertTrue(library.search("线程池", CONTENT, SearchFilters.range("pdf", 14, 0), "", "实验报告").isEmpty());
+            assertTrue(library.search("仅授权", CONTENT, SearchFilter.ALL, "", "实验报告").isEmpty());
+        }
+    }
+
+    @Test
     void keepsSameNamesButNeverExposesTheArchivedBody() throws Exception {
         try (var library = DemoLibrary.open()) {
             var names = library.search("实验报告", NAME, SearchFilter.ALL, "");

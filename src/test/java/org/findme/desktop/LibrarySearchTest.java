@@ -44,6 +44,10 @@ class LibrarySearchTest {
             assertEquals(1, hits.size());
             assertEquals(2, hits.getFirst().hits().size());
             assertEquals("课程/定稿", hits.getFirst().folder());
+            assertEquals(hits, LibrarySearch.personal(library, "并发", CONTENT,
+                    SearchFilter.ALL, "", "报告", () -> false));
+            assertTrue(LibrarySearch.personal(library, "并发", CONTENT,
+                    SearchFilter.ALL, "", "笔记", () -> false).isEmpty());
             assertEquals(2, LibrarySearch.personal(library, "报告", NAME, SearchFilter.ALL, "").size());
             assertEquals(1, LibrarySearch.personal(library, "报告", ALL, SearchFilter.ALL, "归档").size());
             assertTrue(LibrarySearch.personal(library, "仅授权", CONTENT, SearchFilter.ALL, "").isEmpty());

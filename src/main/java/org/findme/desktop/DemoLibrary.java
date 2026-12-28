@@ -83,11 +83,16 @@ final class DemoLibrary implements AutoCloseable {
 
     List<Result> search(String text, Scope scope, SearchFilter filter, String location)
             throws IOException, SQLException {
+        return search(text, scope, filter, location, "");
+    }
+
+    List<Result> search(String text, Scope scope, SearchFilter filter, String location, String requiredName)
+            throws IOException, SQLException {
         return LibrarySearch.query(new SearchService(repository), text, scope, filter, parent -> {
             Path folder = root.relativize(parent);
             return location.isEmpty() || location.equals(folder.getName(0).toString())
                     ? folder.toString().replace('\\', '/') : null;
-        });
+        }, requiredName, () -> false);
     }
 
     private void writeSamples() throws IOException {

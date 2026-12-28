@@ -14,6 +14,8 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.util.Duration;
+import org.findme.ai.CloudAssistant.SearchProposal;
+import org.findme.search.SearchFilter;
 import org.findme.storage.ScanRepository;
 import org.findme.workspace.FileClassifier;
 import org.slf4j.Logger;
@@ -34,6 +36,7 @@ final class SearchPage extends StackPane implements AutoCloseable {
     private final VBox content = new VBox();
     private final ComboBox<String> scope = new ComboBox<>();
     private final SearchFilters filters = new SearchFilters();
+    private final CombinedSearch combined = new CombinedSearch(this::schedule, this::ordinarySearch);
     private final ResultActions actions = new ResultActions(this::repository);
     private final SearchResults results = new SearchResults(actions, this::focusInput);
     private final PauseTransition delay = new PauseTransition(Duration.millis(200));
@@ -57,13 +60,17 @@ final class SearchPage extends StackPane implements AutoCloseable {
         home.getStyleClass().add("brand");
         home.setOnAction(event -> back.run());
         var bar = searchBar();
-        var header = frame.header(home, bar);
+        bar.visibleProperty().bind(combined.visibleProperty().not());
+        bar.managedProperty().bind(bar.visibleProperty());
+        var slot = new StackPane(bar, combined);
+        slot.maxWidthProperty().bind(bar.maxWidthProperty());
+        var header = frame.header(home, slot);
         header.setMinHeight(USE_PREF_SIZE);
         results.setMinHeight(0);
         content.getChildren().addAll(header, results);
         getChildren().add(content);
         VBox.setVgrow(results, Priority.ALWAYS);
-        filters.attach(this, bar, this::schedule);
+        filters.attach(this, slot, this::schedule);
         this.sources = sources;
         manager = new SourceManager(sources, closeBehavior, this::setDemo, this::focusInput);
         organize = new OrganizePanel(worker, actions, this::focusInput, classifier);
@@ -98,8 +105,24 @@ final class SearchPage extends StackPane implements AutoCloseable {
 
     void focusInput() {
         if (workspace.isVisible()) { workspace.focusInput(); return; }
+        if (combined.isVisible()) { combined.focusInput(); return; }
         query.requestFocus();
         query.selectAll();
+    }
+
+    void apply(SearchProposal proposal) {
+        syncing = true;
+        combined.fill(proposal);
+        syncing = false;
+        search();
+        focusInput();
+    }
+
+    void ordinarySearch() {
+        if (!combined.isVisible()) return;
+        combined.setVisible(false);
+        search();
+        focusInput();
     }
 
     void enter(boolean manage) {
@@ -222,8 +245,11 @@ final class SearchPage extends StackPane implements AutoCloseable {
             return;
         }
         boolean sample = demo;
-        String text = query.getText();
-        var mode = switch (scope.getValue()) {
+        boolean advanced = combined.isVisible();
+        String text = advanced ? combined.text() : query.getText();
+        String requiredName = advanced ? combined.requiredName() : "";
+        var mode = advanced ? (combined.hasBody() ? LibrarySearch.Scope.CONTENT : LibrarySearch.Scope.NAME)
+                : switch (scope.getValue()) {
             case "正文" -> LibrarySearch.Scope.CONTENT;
             case "文件名" -> LibrarySearch.Scope.NAME;
             default -> LibrarySearch.Scope.ALL;
@@ -232,15 +258,21 @@ final class SearchPage extends StackPane implements AutoCloseable {
             results.message("正文查询最多输入 256 个字符");
             return;
         }
-        var filter = filters.filter();
-        String location = filters.location();
+        SearchFilter filter;
+        try {
+            filter = advanced ? combined.filter() : filters.filter();
+        } catch (IllegalArgumentException e) {
+            results.message(e.getMessage());
+            return;
+        }
+        String location = advanced ? "" : filters.location();
         if (!preserve) results.message(sample ? "正在查询样例库…" : "正在查找…");
         worker.execute(() -> {
             if (request != revision) return;
             try {
                 if (sample && examples == null) examples = DemoLibrary.open();
-                var rows = sample ? examples.search(text, mode, filter, location)
-                        : LibrarySearch.personal(sources.library(), text, mode, filter, location,
+                var rows = sample ? examples.search(text, mode, filter, location, requiredName)
+                        : LibrarySearch.personal(sources.library(), text, mode, filter, location, requiredName,
                                 () -> request != revision);
                 Platform.runLater(() -> {
                     // 快速连续输入时，不让较早提交的结果覆盖当前查询。

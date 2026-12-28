@@ -165,6 +165,12 @@ public final class SearchService {
         return matchingFiles(query, "", filter, includeNames);
     }
 
+    /** 组合查询要求文件名和正文同时满足，保留命中段落。 */
+    public List<FileMatch> matchingContent(String query, String requiredName, SearchFilter filter)
+            throws IOException, SQLException {
+        return matchingFiles(query, requiredName, filter, false);
+    }
+
     private List<FileMatch> matchingFiles(String query, String requiredName, SearchFilter filter, boolean includeNames)
             throws IOException, SQLException {
         checkCancelled();

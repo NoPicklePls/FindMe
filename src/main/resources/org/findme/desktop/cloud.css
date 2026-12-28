@@ -1,0 +1,20 @@
+#ai-settings {
+    -fx-background-color: rgba(249,252,255,.72); -fx-background-radius: 22;
+    -fx-padding: 10 15; -fx-font-size: 13px; -fx-text-fill: #213b4f; -fx-graphic-text-gap: 8;
+}
+#ai-settings:hover { -fx-background-color: rgba(255,255,255,.92); }
+.cloud-card { -fx-padding: 26; }
+.cloud-card .text-field, .cloud-card .combo-box, .cloud-card .text-area,
+.combined .text-field {
+    -fx-background-color: #f2f5f9; -fx-background-radius: 13;
+    -fx-border-color: #e7edf5; -fx-border-radius: 13; -fx-font-size: 14px;
+}
+.cloud-card .text-field, .combined .text-field { -fx-padding: 9 13; }
+.cloud-card .combo-box { -fx-padding: 5 2; }
+.cloud-card .text-area { -fx-padding: 9; -fx-text-fill: #1e3853; }
+.cloud-card .text-area .content { -fx-background-color: transparent; }
+.cloud-card .text-field:focused, .combined .text-field:focused { -fx-border-color: #9dbff1; }
+.cloud-card .check-box { -fx-padding: 7 0 0 0; -fx-font-size: 14px; }
+#ai-status { -fx-text-fill: #386194; -fx-font-size: 13px; }
+.combined .text-field { -fx-padding: 6 11; -fx-background-radius: 16; -fx-border-radius: 16; }
+.combined .label { -fx-text-fill: #425976; -fx-font-size: 13px; }

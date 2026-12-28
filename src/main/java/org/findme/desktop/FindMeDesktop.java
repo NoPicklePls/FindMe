@@ -7,6 +7,9 @@ import javafx.stage.Screen;
 import javafx.stage.Stage;
 import javafx.stage.StageStyle;
 import org.findme.workspace.FileClassifier;
+import org.findme.ai.CloudModel;
+import org.findme.ai.DeepSeekModel;
+import java.util.function.BiFunction;
 
 import java.nio.file.Path;
 
@@ -14,6 +17,8 @@ import java.nio.file.Path;
 public final class FindMeDesktop extends Application {
     private WindowFrame frame;
     private HomePage home;
+    private CloudPanel cloud;
+    private final BiFunction<String, String, CloudModel> modelFactory;
     private SearchPage search;
     private SourceController sources;
     private boolean switching;
@@ -27,7 +32,12 @@ public final class FindMeDesktop extends Application {
 
     /** 将来在应用启动处注入已获授权的本地实现。两个添加入口共用此配置。 */
     public FindMeDesktop(FileClassifier classifier) {
+        this(classifier, DeepSeekModel::new);
+    }
+
+    FindMeDesktop(FileClassifier classifier, BiFunction<String, String, CloudModel> modelFactory) {
         this.classifier = classifier;
+        this.modelFactory = modelFactory;
     }
 
     public static void launchDesktop() {
@@ -47,8 +57,16 @@ public final class FindMeDesktop extends Application {
                 Math.min(700, bounds.getHeight() * 0.91), Color.TRANSPARENT);
         scene.getStylesheets().add(getClass().getResource("findme.css").toExternalForm());
         scene.getStylesheets().add(getClass().getResource("sources.css").toExternalForm());
-        home = new HomePage(frame, () -> openSearch(false), () -> openSearch(true));
-        frame.getChildren().add(home);
+        scene.getStylesheets().add(getClass().getResource("cloud.css").toExternalForm());
+        cloud = new CloudPanel(modelFactory, proposal -> {
+            openSearch(false);
+            if (search == null) return;
+            if (proposal == null) search.ordinarySearch();
+            else search.apply(proposal);
+        }, () -> home.focusInput());
+        home = new HomePage(frame, () -> openSearch(false), () -> openSearch(true), cloud);
+        home.disableProperty().bind(cloud.visibleProperty());
+        frame.getChildren().addAll(home, cloud);
         stage.setScene(scene);
         switching = true;
         home.setOpacity(0);
@@ -66,7 +84,7 @@ public final class FindMeDesktop extends Application {
         if (switching) return;
         if (search == null) {
             search = new SearchPage(frame, () -> switchPage(false), sources, closeBehavior, classifier);
-            frame.getChildren().add(search);
+            frame.getChildren().add(1, search);
             // 首次创建控件和排版的耗时不计入动画进度。
             frame.applyCss();
             frame.layout();
@@ -100,6 +118,7 @@ public final class FindMeDesktop extends Application {
 
     @Override
     public void stop() {
+        if (cloud != null) cloud.close();
         if (closeBehavior != null) closeBehavior.close();
         if (search != null) {
             search.close();

@@ -7,6 +7,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import org.findme.search.SearchFilter;
 
@@ -38,7 +39,7 @@ final class SearchFilters {
         folder.getSelectionModel().select(names.indexOf(previous) + 1);
     }
 
-    void attach(StackPane page, HBox bar, Runnable onChange) {
+    void attach(StackPane page, Region bar, Runnable onChange) {
         var menu = new Flyout(page, trigger, Pos.TOP_RIGHT);
         trigger.getStyleClass().add("filter-button");
         trigger.setAccessibleText("文件筛选");
@@ -74,10 +75,14 @@ final class SearchFilters {
             case 3 -> 14;
             default -> 0;
         };
+        return range(index(type) == 0 ? "" : type.getValue(), days, index(size));
+    }
+
+    static SearchFilter range(String extension, int days, int sizeIndex) {
         ZoneId zone = ZoneId.systemDefault();
         var today = LocalDate.now(zone);
-        return new SearchFilter(index(type) == 0 ? Set.of() : Set.of(type.getValue()),
-                index(size) == 2 ? MIB : 0, index(size) == 1 ? MIB - 1 : Long.MAX_VALUE,
+        return new SearchFilter(extension.isEmpty() ? Set.of() : Set.of(extension),
+                sizeIndex == 2 ? MIB : 0, sizeIndex == 1 ? MIB - 1 : Long.MAX_VALUE,
                 days == 0 ? null : today.minusDays(days - 1).atStartOfDay(zone).toInstant(),
                 days == 0 ? null : today.plusDays(1).atStartOfDay(zone).toInstant());
     }

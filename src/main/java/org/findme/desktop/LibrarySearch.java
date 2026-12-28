@@ -35,6 +35,11 @@ final class LibrarySearch {
 
     static List<Result> personal(LocalLibrary library, String text, Scope scope, SearchFilter filter,
                                  String location, BooleanSupplier cancelled) throws SQLException, IOException {
+        return personal(library, text, scope, filter, location, "", cancelled);
+    }
+
+    static List<Result> personal(LocalLibrary library, String text, Scope scope, SearchFilter filter,
+                                 String location, String requiredName, BooleanSupplier cancelled) throws SQLException, IOException {
         if (cancelled.getAsBoolean()) throw new CancellationException("查询已取消");
         var sources = library.sources().stream()
                 .filter(source -> !source.paused() && source.online())
@@ -52,16 +57,11 @@ final class LibrarySearch {
                 }
             }
             return null;
-        }, cancelled);
+        }, requiredName, cancelled);
     }
 
     static List<Result> query(SearchService search, String text, Scope scope, SearchFilter filter,
-                              Function<Path, String> folderLabel) throws IOException, SQLException {
-        return query(search, text, scope, filter, folderLabel, () -> false);
-    }
-
-    private static List<Result> query(SearchService search, String text, Scope scope, SearchFilter filter,
-                                      Function<Path, String> folderLabel, BooleanSupplier cancelled)
+                              Function<Path, String> folderLabel, String requiredName, BooleanSupplier cancelled)
             throws IOException, SQLException {
         // 服务层已经按修改时间与路径排好序。同一目录的显示名称每轮只计算一次。
         var folders = new HashMap<Path, String>();
@@ -73,7 +73,9 @@ final class LibrarySearch {
                 if (folder != null) results.add(new Result(file, folder, List.of()));
             }
         } else {
-            for (var match : search.matchingFiles(text, filter, scope == Scope.ALL)) {
+            var matches = requiredName.isBlank() ? search.matchingFiles(text, filter, scope == Scope.ALL)
+                    : search.matchingContent(text, requiredName, filter);
+            for (var match : matches) {
                 if (cancelled.getAsBoolean()) throw new CancellationException("查询已取消");
                 String folder = folders.computeIfAbsent(match.file().path().getParent(), folderLabel);
                 if (folder != null) results.add(new Result(match.file(), folder, match.hits()));
