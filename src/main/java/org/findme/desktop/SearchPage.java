@@ -186,6 +186,7 @@ final class SearchPage extends StackPane implements AutoCloseable {
 
     private void setDemo(boolean enabled) {
         if (enabled == demo) return;
+        smart.filterEdited();
         demo = enabled;
         syncing = true;
         if (!smart.toggle.isSelected()) query.setText(demo ? "线程池" : "");
@@ -218,6 +219,7 @@ final class SearchPage extends StackPane implements AutoCloseable {
         if (demo) return;
         var online = sources.sources().stream().filter(LocalLibrary.Source::online)
                 .map(LocalLibrary.Source::id).collect(Collectors.toSet());
+        smart.filterEdited();
         boolean lostAccess = !online.containsAll(active) || !sources.problem().isEmpty();
         if (lostAccess) organize.updated(List.of());
         boolean preserve = !lostAccess && !active.isEmpty();
@@ -293,15 +295,16 @@ final class SearchPage extends StackPane implements AutoCloseable {
         String location = filters.location();
         var online = active;
         results.ranked(plan != null);
-        if (!preserve) results.message(sample ? "正在查询样例库…" : "正在查找…");
+        if (!preserve && !smart.processing()) results.message(sample ? "正在查询样例库…" : "正在查找…");
         worker.execute(() -> {
             if (request != revision) return;
             try {
                 if (sample && examples == null) examples = DemoLibrary.open();
                 List<LibrarySearch.Result> rows;
+                var source = plan == null ? null : sample ? examples.repository() : sources.library().repository();
+                var versions = source == null ? null : source.versions();
                 if (plan != null) {
-                    var repo = sample ? examples.repository() : sources.library().repository();
-                    rows = SmartSearch.find(repo, sample ? examples.root() : null, online, location, filter,
+                    rows = SmartSearch.find(source, sample ? examples.root() : null, online, location, filter,
                             plan, () -> request != revision);
                 } else {
                     rows = sample ? examples.search(text, mode, filter, location)
@@ -315,6 +318,20 @@ final class SearchPage extends StackPane implements AutoCloseable {
                     } else if (!sample && rows.isEmpty()
                             && sources.sources().stream().noneMatch(s -> s.online() && !s.paused())) {
                         results.message("来源已暂停或离线，请检查文件来源");
+                    } else if (plan != null) {
+                        smart.present(text, rows, expanded -> worker.submit(() ->
+                                SmartSearch.find(source, sample ? examples.root() : null, online, location, filter,
+                                        expanded, () -> revision != request)).get(), () -> {
+                            try {
+                                if (revision != request || !versions.equals(source.versions()))
+                                    throw new CancellationException();
+                            } catch (java.sql.SQLException e) { throw new CancellationException(); }
+                        }, visible -> {
+                            if (revision != request) return;
+                            results.show(visible);
+                            organize.updated(visible);
+                        });
+                        return;
                     } else results.show(rows);
                     organize.updated(rows);
                 });

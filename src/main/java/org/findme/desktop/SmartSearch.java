@@ -22,7 +22,7 @@ final class SmartSearch {
     private SmartSearch() {}
 
     private static final List<List<String>> ALIASES = List.of(
-            List.of("计算机网络", "计网", "TCP", "Wireshark", "VLAN", "抓包", "路由", "UDP"),
+            List.of("计算机网络", "计网", "TCP", "Wireshark", "VLAN", "抓包", "路由", "UDP", "三次握手", "ARP", "DNS"),
             List.of("操作系统", "进程调度", "死锁", "虚拟内存", "页表"),
             List.of("数据库", "SQL", "MySQL", "关系代数", "事务"),
             List.of("数据结构", "链表", "二叉树", "哈希表", "排序"));
@@ -32,7 +32,11 @@ final class SmartSearch {
 
     // 未配置或等待模型时使用少量本地别名，不推断未指定的格式。
     static SearchProposal local(String text) {
-        String topic = text.strip().replaceFirst("^(请)?(帮我|给我|我想)?(找一下|找出|查找|搜索|找)?(我的)?", "");
+        String topic = text.strip().replaceFirst("^(请)?(帮我|给我|我想)?(找一下|找出|查找|搜索|找)?(我的)?(一份|一下)?", "");
+        var exclude = new ArrayList<String>();
+        var negative = java.util.regex.Pattern.compile("(?:排除|不要|不含)\\s*([^，。？！,\\s]{1,24})").matcher(topic);
+        while (negative.find() && exclude.size() < 4) exclude.add(negative.group(1));
+        topic = negative.replaceAll("");
         var date = java.util.regex.Pattern.compile("(?:最近|近|过去)\\s*([一两二三四五六七八九十]|[1-9][0-9]{0,3})\\s*(天|周)").matcher(topic);
         int days = 0;
         if (date.find()) {
@@ -62,9 +66,9 @@ final class SmartSearch {
         if (topic.isEmpty() && purpose.isEmpty() && days == 0 && extension.isEmpty()) topic = text;
         if (topic.length() > 64) topic = topic.substring(0, 64);
         for (var group : ALIASES) {
-            if (group.contains(topic)) return new SearchProposal("", "", extension, days, topic, group, purpose, synonyms);
+            if (group.contains(topic)) return new SearchProposal("", "", extension, days, topic, group, purpose, synonyms, exclude);
         }
-        return new SearchProposal("", "", extension, days, topic, List.of(), purpose, synonyms);
+        return new SearchProposal("", "", extension, days, topic, List.of(), purpose, synonyms, exclude);
     }
 
     private record Evidence(int score, String reason) {}
@@ -89,6 +93,8 @@ final class SmartSearch {
         var purposes = terms(plan.purpose(), plan.purposeTerms());
         var words = new LinkedHashSet<>(topics);
         words.addAll(purposes);
+        var excluded = new HashSet<FileMetadata>();
+        for (var match : search.anyContent(plan.exclude(), filter)) excluded.add(match.file());
         var hits = new HashMap<FileMetadata, List<ParagraphHit>>();
         for (var match : search.anyContent(List.copyOf(words), filter)) hits.put(match.file(), match.hits());
         if (!plan.content().isEmpty()) {
@@ -122,6 +128,8 @@ final class SmartSearch {
                 if (root.getFileName() != null) rootName = root.getFileName().toString();
                 folder = roots.get(root) + (root.equals(parent) ? "" : "/" + root.relativize(parent).toString().replace('\\', '/'));
             }
+            String context = (rootName + "/" + folder + "/" + file.fileName()).toLowerCase(Locale.ROOT);
+            if (excluded.contains(file) || plan.exclude().stream().anyMatch(t -> context.contains(t.toLowerCase(Locale.ROOT)))) continue;
             var tags = labels.getOrDefault(file.path(), Set.of());
             var theme = evidence(topics, file, rootName + "/" + folder, tags, paragraphs);
             var use = evidence(purposes, file, rootName + "/" + folder, tags, paragraphs);
@@ -135,7 +143,7 @@ final class SmartSearch {
             if (!plan.content().isEmpty()) reasons.add("正文含 " + plan.content());
             if (reasons.isEmpty()) reasons.add("符合筛选条件");
             int score = theme.score * 2 + use.score + (theme.score > 0 && use.score > 0 ? 50 : 0);
-            ranked.add(new Ranked(new Result(file, folder, paragraphs, String.join("   ·   ", reasons)), score));
+            ranked.add(new Ranked(new Result(file, folder, paragraphs, String.join("   ·   ", reasons), !topics.isEmpty() && theme.score == 0), score));
         }
         if (!versions.equals(repo.versions())) throw new CancellationException("来源已改变");
         ranked.replaceAll(item -> {
@@ -143,10 +151,11 @@ final class SmartSearch {
             var path = row.file().path();
             if (!useOnly.contains(path) || neighbors.getOrDefault(path.getParent(), 0) < 2) return item;
             return new Ranked(new Result(row.file(), row.folder(), row.hits(),
-                    row.reason() + "   ·   同目录有相关资料"), item.score() + 8);
+                    row.reason() + "   ·   同目录有相关资料", row.weak()), item.score() + 8);
         });
         // 稳定排序，同分沿用按修改时间倒序、路径升序的原列表。
-        ranked.sort(Comparator.comparingInt(Ranked::score).reversed());
+        ranked.sort(Comparator.comparing((Ranked item) -> item.row().weak())
+                .thenComparing(Comparator.comparingInt(Ranked::score).reversed()));
         return ranked.stream().map(Ranked::row).toList();
     }
 

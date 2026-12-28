@@ -7,10 +7,11 @@ import javafx.scene.layout.HBox;
 import org.findme.ai.CloudAssistant.SearchProposal;
 
 import java.util.List;
+import org.findme.desktop.LibrarySearch.Result;
 import java.util.concurrent.*;
 import java.util.function.Consumer;
 
-/** 模式切换、输入、编辑标签都不发送文本。只有主动提交可以请求一次扩展。 */
+/** 模式切换、输入、编辑标签都不发送文本。只有主动提交才能启动一次搜索流程。 */
 final class SmartControls extends HBox implements AutoCloseable {
     final ToggleButton toggle = new ToggleButton("智能");
     private final CloudPanel cloud;
@@ -18,7 +19,9 @@ final class SmartControls extends HBox implements AutoCloseable {
     private final ExecutorService worker = Executors.newSingleThreadExecutor(
             Thread.ofPlatform().daemon().name("findme-expand").factory());
     private Future<?> pending;
-    private long generation;
+    private volatile long generation;
+    private boolean awaiting;
+    private Button fold;
     private SearchProposal plan;
     private String message = "";
 
@@ -39,7 +42,7 @@ final class SmartControls extends HBox implements AutoCloseable {
     SearchProposal plan() { return plan; }
 
     void filterEdited() {
-        if (pending == null) return;
+        if (pending == null && !awaiting && fold == null) return;
         cancel();
         message = "已调整 · 本地筛选";
         render();
@@ -47,6 +50,8 @@ final class SmartControls extends HBox implements AutoCloseable {
 
     void cancel() {
         generation++;
+        awaiting = false;
+        fold = null;
         if (pending != null) pending.cancel(true);
         pending = null;
     }
@@ -68,7 +73,7 @@ final class SmartControls extends HBox implements AutoCloseable {
             apply.accept(plan);
             return;
         }
-        message = "正在扩展 · 先显示本地结果";
+        message = "正在理解需求 · 先显示本地结果";
         render();
         apply.accept(plan);
         long ticket = generation;
@@ -82,7 +87,9 @@ final class SmartControls extends HBox implements AutoCloseable {
                         message = "无法解析需求 · 保留本地结果";
                     } else {
                         plan = result.get();
-                        message = "按相关度排序";
+                        awaiting = cloud.reviewEnabled();
+                        message = awaiting ? "正在检索候选文件" : "按相关度排序";
+                        fold = null;
                         apply.accept(plan);
                     }
                     render();
@@ -98,12 +105,68 @@ final class SmartControls extends HBox implements AutoCloseable {
         });
     }
 
+    boolean processing() { return awaiting; }
+
+    void present(String query, List<Result> rows, CandidateReview.Lookup lookup, Runnable check,
+                 Consumer<List<Result>> show) {
+        display(rows, show);
+        if (!awaiting) return;
+        awaiting = false;
+        long ticket = generation;
+        var submitted = plan;
+        pending = worker.submit(() -> {
+            try {
+                var ranked = CandidateReview.run(cloud.assistant(), query.strip(), submitted, rows, lookup, () -> {
+                    if (ticket != generation || Thread.currentThread().isInterrupted()) throw new CancellationException();
+                    check.run();
+                }, note -> Platform.runLater(() -> {
+                    if (generation == ticket) { message = note; render(); }
+                }));
+                Platform.runLater(() -> {
+                    if (generation != ticket) return;
+                    pending = null;
+                    message = ranked.stream().allMatch(Result::weak) ? "未找到可靠匹配" : "已按相关度精排";
+                    display(ranked, show);
+                });
+            } catch (Exception failure) {
+                Platform.runLater(() -> {
+                    if (generation != ticket) return;
+                    pending = null;
+                    message = "分析未完成 · 保留本地结果";
+                    render();
+                });
+            }
+        });
+    }
+
+    private void display(List<Result> rows, Consumer<List<Result>> show) {
+        var primary = rows.stream().filter(r -> !r.weak()).toList();
+        int hidden = rows.size() - primary.size();
+        fold = null;
+        if (hidden > 0) {
+            String title = "展开其余 " + hidden + " 项";
+            var button = new Button(title);
+            button.setId("smart-more");
+            button.setMinWidth(USE_PREF_SIZE);
+            button.setOnAction(event -> {
+                boolean expand = title.equals(button.getText());
+                button.setText(expand ? "收起其余结果" : title);
+                show.accept(expand ? rows : primary);
+            });
+            fold = button;
+        }
+        render();
+        show.accept(primary);
+    }
+
     private void render() {
         getChildren().clear();
         var note = new Label(message);
         note.getStyleClass().add("source-muted");
         getChildren().add(note);
         if (plan == null) return;
+        if (fold != null) getChildren().add(fold);
+        if (!plan.exclude().isEmpty()) chip("排除 " + String.join("、", plan.exclude()), 4);
         chip(plan.topic(), 0);
         chip(plan.purpose(), 1);
         chip(plan.fileName().isEmpty() ? "" : "文件名 · " + plan.fileName(), 2);
@@ -122,7 +185,7 @@ final class SmartControls extends HBox implements AutoCloseable {
             plan = new SearchProposal(field == 2 ? "" : old.fileName(), field == 3 ? "" : old.content(),
                     old.extension(), old.modifiedWithinDays(), field == 0 ? "" : old.topic(),
                     field == 0 ? List.of() : old.related(), field == 1 ? "" : old.purpose(),
-                    field == 1 ? List.of() : old.purposeTerms());
+                    field == 1 ? List.of() : old.purposeTerms(), field == 4 ? List.of() : old.exclude());
             message = "已调整 · 本地筛选";
             render();
             apply.accept(null);

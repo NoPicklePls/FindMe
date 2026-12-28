@@ -18,8 +18,14 @@ import java.util.concurrent.CancellationException;
 /** 一次启用对应一个会话。切换模型或关闭授权后丢弃旧会话返回的结果。 */
 public final class CloudAssistant implements FileClassifier {
     public record SearchProposal(String fileName, String content, String extension, int modifiedWithinDays,
-                                 String topic, List<String> related, String purpose, List<String> purposeTerms) {
+                                 String topic, List<String> related, String purpose, List<String> purposeTerms,
+                                 List<String> exclude) {
+        public SearchProposal(String name, String content, String extension, int days, String topic,
+                              List<String> related, String purpose, List<String> purposeTerms) {
+            this(name, content, extension, days, topic, related, purpose, purposeTerms, List.of());
+        }
         public SearchProposal {
+            exclude = List.copyOf(exclude);
             related = List.copyOf(related);
             purposeTerms = List.copyOf(purposeTerms);
         }
@@ -27,7 +33,7 @@ public final class CloudAssistant implements FileClassifier {
             this(name, content, extension, days, "", List.of(), "", List.of());
         }
     }
-    private record Session(CloudModel model, boolean allowClassification) {}
+    private record Session(CloudModel model, boolean allowClassification, boolean review) {}
     private volatile Session session;
 
     static final ObjectMapper JSON = new ObjectMapper()
@@ -35,7 +41,11 @@ public final class CloudAssistant implements FileClassifier {
             .enable(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY);
 
     public void enable(CloudModel model, boolean allowClassification) {
-        session = new Session(Objects.requireNonNull(model), allowClassification);
+        enable(model, allowClassification, false);
+    }
+
+    public void enable(CloudModel model, boolean allowClassification, boolean review) {
+        session = new Session(Objects.requireNonNull(model), allowClassification, review);
     }
 
     public void disable() { session = null; }
@@ -50,11 +60,11 @@ public final class CloudAssistant implements FileClassifier {
         var result = request(current, CloudModel.Task.SEARCH, Map.of("query", confirmedText));
         String action = text(result, "action");
         if (action.equals("UNSUPPORTED") && result.size() == 1) return Optional.empty();
-        if (!action.equals("SEARCH") || (result.size() != 5 && result.size() != 9)) throw invalid();
-        String topic = result.size() == 9 ? text(result, "topic") : "";
-        String purpose = result.size() == 9 ? text(result, "purpose") : "";
-        var related = result.size() == 9 ? terms(result, "related", 8) : List.<String>of();
-        var purposes = result.size() == 9 ? terms(result, "purposeTerms", 4) : List.<String>of();
+        if (!action.equals("SEARCH") || (result.size() != 5 && result.size() != 9 && result.size() != 10)) throw invalid();
+        String topic = result.size() >= 9 ? text(result, "topic") : "";
+        String purpose = result.size() >= 9 ? text(result, "purpose") : "";
+        var related = result.size() >= 9 ? terms(result, "related", 8) : List.<String>of();
+        var purposes = result.size() >= 9 ? terms(result, "purposeTerms", 4) : List.<String>of();
         String name = text(result, "fileName");
         String content = text(result, "content");
         String extension = text(result, "extension").toLowerCase(Locale.ROOT);
@@ -65,7 +75,41 @@ public final class CloudAssistant implements FileClassifier {
             throw invalid();
         }
         return Optional.of(new SearchProposal(name, content, extension, (int) days, topic,
-                topic.isEmpty() ? List.of() : related, purpose, purpose.isEmpty() ? List.of() : purposes));
+                topic.isEmpty() ? List.of() : related, purpose, purpose.isEmpty() ? List.of() : purposes,
+                result.size() == 10 ? terms(result, "exclude", 4) : List.of()));
+    }
+
+    /** 候选编号只在当前批次有效，模型不能指定文件路径或直接执行操作。 */
+    public record Candidate(int id, String name, String folder, String excerpt) {}
+    public record Choice(int id, String level, String reason) {}
+    public record Review(List<Choice> choices, List<String> more) {}
+
+    public Review review(String query, List<Candidate> candidates, boolean last)
+            throws IOException, InterruptedException {
+        var current = session;
+        if (current == null || !current.review()) throw new IllegalStateException("未授权候选分析");
+        if (query.isBlank() || query.length() > 1000 || candidates.size() > 10) throw invalid();
+        var ids = new LinkedHashSet<Integer>();
+        for (var c : candidates) {
+            if (c.id() <= 0 || !ids.add(c.id()) || c.name().length() > 96 || c.folder().length() > 64
+                    || c.excerpt().length() > 400 || (c.name() + c.folder()).matches("(?s).*[\\\\/:].*")) throw invalid();
+        }
+        var reply = request(current, CloudModel.Task.REVIEW,
+                Map.of("query", query, "candidates", candidates, "last", last));
+        var choices = reply.path("choices");
+        if (reply.size() != 2 || !choices.isArray() || choices.size() > candidates.size()) throw invalid();
+        var parsed = new java.util.ArrayList<Choice>();
+        for (var item : choices) {
+            long id = number(item, "id");
+            String level = text(item, "level"), reason = text(item, "reason");
+            if (item.size() != 3 || id > Integer.MAX_VALUE || !ids.remove((int) id)
+                    || !List.of("high", "possible").contains(level) || reason.isBlank() || reason.length() > 64)
+                throw invalid();
+            parsed.add(new Choice((int) id, level, reason));
+        }
+        var more = terms(reply, "more", 4);
+        if (more.stream().anyMatch(t -> !t.matches("[\\p{L}\\p{N} +.#-]{2,24}"))) throw invalid();
+        return new Review(List.copyOf(parsed), last ? List.of() : more);
     }
 
     private static List<String> terms(JsonNode node, String key, int max) throws IOException {

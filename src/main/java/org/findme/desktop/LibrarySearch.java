@@ -20,7 +20,10 @@ import java.util.stream.Collectors;
 final class LibrarySearch {
     enum Scope { CONTENT, NAME, ALL }
 
-    record Result(FileMetadata file, String folder, List<ParagraphHit> hits, String reason) {
+    record Result(FileMetadata file, String folder, List<ParagraphHit> hits, String reason, boolean weak) {
+        Result(FileMetadata file, String folder, List<ParagraphHit> hits, String reason) {
+            this(file, folder, hits, reason, false);
+        }
         Result(FileMetadata file, String folder, List<ParagraphHit> hits) { this(file, folder, hits, ""); }
         Result {
             hits = List.copyOf(hits);

@@ -39,6 +39,7 @@ final class SearchResults extends HBox implements AutoCloseable {
     private final Button expand = Icon.button("放大详情", "M4 10V4h6m4 0h6v6M4 14v6h6m4 0h6v-6");
     private boolean newestFirst = true;
     private boolean replacing;
+    private boolean userSelected;
     private List<Result> rows = List.of();
 
     SearchResults(ResultActions actions, Runnable focusInput) {
@@ -66,7 +67,10 @@ final class SearchResults extends HBox implements AutoCloseable {
         files.setCellFactory(view -> new ResultCell(icons, actions));
         files.setSkin(new ResultListSkin(files));
         files.getSelectionModel().selectedItemProperty().addListener((o, old, row) -> {
-            if (!replacing) details(row);
+            if (!replacing) {
+                userSelected = row != null;
+                details(row);
+            }
         });
         files.addEventFilter(KeyEvent.KEY_PRESSED, event -> keyboard(event, focusInput));
         files.addEventFilter(ContextMenuEvent.CONTEXT_MENU_REQUESTED, event -> {
@@ -168,6 +172,7 @@ final class SearchResults extends HBox implements AutoCloseable {
     void message(String text) {
         actions.hideMenu();
         files.setPlaceholder(label(text, "secondary"));
+        userSelected = false;
         rows = List.of();
         files.setItems(FXCollections.emptyObservableList());
         count.setText("0");
@@ -199,7 +204,8 @@ final class SearchResults extends HBox implements AutoCloseable {
         } else {
             // 后台更新时优先保持当前选项，文件已移除再选第一项。
             int index = files.getSelectionModel().getSelectedIndex();
-            if (selected != null && (index < 0 || index >= ordered.size()
+            if (!order.isVisible() && !userSelected) index = 0;
+            else if (selected != null && (index < 0 || index >= ordered.size()
                     || !ordered.get(index).file().path().equals(selected.file().path()))) {
                 index = -1;
                 for (int i = 0; i < ordered.size(); i++) {

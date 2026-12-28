@@ -16,7 +16,7 @@ import java.util.concurrent.*;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 
-/** 会话级配置。开启云端搜索后，一次提交只发送查询文字。 */
+/** 会话级配置。开启云端搜索后，候选分析另行授权。 */
 final class CloudPanel extends StackPane implements AutoCloseable {
     private final CloudAssistant assistant = new CloudAssistant();
     private final BiFunction<String, String, CloudModel> factory;
@@ -29,6 +29,7 @@ final class CloudPanel extends StackPane implements AutoCloseable {
     private CloudModel saved;
     private String modelName = "deepseek-flash";
     private boolean metadata;
+    private boolean review;
     private Future<?> pending;
     private long generation;
 
@@ -61,7 +62,12 @@ final class CloudPanel extends StackPane implements AutoCloseable {
         var allow = new CheckBox("启用云端智能搜索");
         allow.setId("ai-enabled");
         allow.setSelected(authorized);
-        var info = label("首页或智能模式下提交即发送查询文字。输入时不发送，不附带文件和搜索结果。", "source-muted");
+        var info = label("提交时发送查询文字，输入时不发送。", "source-muted");
+        var deep = new CheckBox("允许云端分析候选文件");
+        deep.setId("ai-review");
+        deep.setSelected(review);
+        deep.disableProperty().bind(allow.selectedProperty().not());
+        var notice = label("每次最多 3 次请求，发送最多 15 份文件的名称、末级目录和已授权正文片段（每份最多 400 字）。脱敏仍可能遗漏隐私。", "source-muted");
         var consent = new CheckBox("允许自动分类使用文件属性");
         consent.setId("ai-metadata");
         consent.setSelected(metadata);
@@ -77,14 +83,15 @@ final class CloudPanel extends StackPane implements AutoCloseable {
             saved = null;
             authorized = false;
             metadata = false;
+            review = false;
             key.clear();
             dismiss();
         });
         disable.setVisible(saved != null);
         disable.managedProperty().bind(disable.visibleProperty());
-        var form = new VBox(7, label("DeepSeek  ·  模型", "source-name"), model, key,
+        var form = new VBox(4, label("DeepSeek  ·  模型", "source-name"), model, key,
                 label("密钥和授权仅在本次运行有效，完全退出后清除。", "source-muted"),
-                allow, info, consent, privacy);
+                allow, info, deep, notice, consent, privacy);
         Runnable clear = () -> status.setText("测试只发送固定示例，可能产生 API 费用。");
         model.setOnAction(e -> clear.run());
         key.textProperty().addListener((o, old, value) -> clear.run());
@@ -104,7 +111,8 @@ final class CloudPanel extends StackPane implements AutoCloseable {
             saved = candidate;
             metadata = consent.isSelected();
             authorized = allow.isSelected();
-            if (authorized) assistant.enable(saved, metadata);
+            review = authorized && deep.isSelected();
+            if (authorized) assistant.enable(saved, metadata, review);
             else assistant.disable();
             key.clear();
             dismiss();
@@ -129,6 +137,9 @@ final class CloudPanel extends StackPane implements AutoCloseable {
     }
 
     void submit(String text) { search.accept(text); }
+
+    boolean reviewEnabled() { return authorized && review; }
+    CloudAssistant assistant() { return assistant; }
 
     boolean enabled() { return authorized; }
 
@@ -165,9 +176,9 @@ final class CloudPanel extends StackPane implements AutoCloseable {
 
     private void present(String title, VBox form, HBox buttons) {
         status.setText("");
-        var card = new VBox(15, label(title, "heading"), form, status, buttons);
+        var card = new VBox(8, label(title, "heading"), form, status, buttons);
         card.getStyleClass().addAll("source-panel", "cloud-card");
-        card.setMaxSize(492, USE_PREF_SIZE);
+        card.setMaxSize(540, USE_PREF_SIZE);
         getChildren().setAll(card);
         setVisible(true);
     }
