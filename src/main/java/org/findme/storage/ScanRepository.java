@@ -79,6 +79,7 @@ public final class ScanRepository {
                     """);
             WorkspaceStore.initialize(sql);
             WorkspaceExporter.initialize(sql);
+            ExportReview.initialize(sql);
         }
     }
 
@@ -230,6 +231,7 @@ public final class ScanRepository {
     private long saveSource(Connection connection, List<Path> obsolete, ScanSource source, boolean adding)
             throws SQLException {
         List<WorkspaceStore.Link> links = List.of();
+        boolean replacing = false;
         for (var entry : readSources(connection).entrySet()) {
             ScanSource previous = entry.getValue();
             if (adding && source.root().equals(previous.root())) {
@@ -241,6 +243,8 @@ public final class ScanRepository {
             if (source.root().equals(previous.root())) {
                 // 同一来源修改规则会换编号。仅在本次事务内保留工作区关联，撤销来源不走此分支。
                 links = WorkspaceStore.links(connection, entry.getKey());
+                ExportReview.stage(connection, entry.getKey());
+                replacing = true;
                 deleteSource(connection, entry.getKey(), obsolete);
             } else if (source.root().startsWith(previous.root()) || previous.root().startsWith(source.root())) {
                 throw new IllegalArgumentException("来源不能相互包含，请在已有来源中设置子目录权限");
@@ -274,6 +278,11 @@ public final class ScanRepository {
             rule.executeBatch();
         }
         WorkspaceStore.restore(connection, id, source, links);
+        if (replacing) {
+            // 暂停隐藏历史，仍按目录排除规则清理记录，不读取磁盘。
+            ExportReview.restore(connection, id, source.level() == AccessLevel.NONE
+                    ? withLevel(source, AccessLevel.METADATA) : source);
+        }
         return id;
     }
 

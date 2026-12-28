@@ -29,7 +29,7 @@ class WorkspaceDataTest {
     private final View first = new View(List.of(new Category(11, 0, "代码"), new Category(12, 11, "源码")),
             List.of(week, local), List.of(child, unfiled));
     private final View second = new View(List.of(), List.of(week), List.of(shared));
-    private final WorkspaceData data = new WorkspaceData(List.of(course, review), course, Map.of(1L, first, 2L, second));
+    private final WorkspaceData data = new WorkspaceData(List.of(course, review), course, Map.of(1L, first, 2L, second), List.of());
 
     @Test void parentIncludesItsChildrenAndSearchStaysInScope() {
         assertEquals(List.of(child), data.filter(11, null, " MAIN "));
@@ -47,7 +47,7 @@ class WorkspaceDataTest {
     }
 
     @Test void canTypeAsOtherWorkspacesLoad() {
-        var loading = new WorkspaceData(data.spaces(), course, Map.of(1L, first));
+        var loading = new WorkspaceData(data.spaces(), course, Map.of(1L, first), List.of());
         assertEquals(List.of(child), loading.filter(-1, week, "ma"));
     }
 }

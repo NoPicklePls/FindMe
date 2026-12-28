@@ -11,6 +11,7 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.layout.*;
 import javafx.util.StringConverter;
 import org.findme.search.SearchService;
+import org.findme.storage.ExportReview;
 import org.findme.storage.ScanRepository;
 import org.findme.storage.WorkspaceCatalog;
 import org.findme.storage.WorkspaceCatalog.Item;
@@ -198,7 +199,8 @@ final class WorkspacePage extends StackPane implements AutoCloseable {
             main.getChildren().setAll(new Label("正在读取工作区…"));
         }
         more.setDisable(true);
-        submit(() -> WorkspaceData.load(repo, id, global), view -> {
+        var online = sources.get();
+        submit(() -> WorkspaceData.load(repo, id, global, online), view -> {
             data = view;
             loading = true;
             picker.getItems().setAll(view.spaces());
@@ -221,6 +223,17 @@ final class WorkspacePage extends StackPane implements AutoCloseable {
         if (data.active() != null) {
             nav("全部文件", -1, null, null);
             nav("未分类", 0, null, null);
+            long pending = data.checks().stream().filter(c -> c.pending()).count();
+            long unavailable = data.checks().stream()
+                    .filter(c -> c.state() == ExportReview.State.UNAVAILABLE).count();
+            String label = pending > 0 ? "待复核  ·  " + pending
+                    : unavailable > 0 ? "暂无法核对  ·  " + unavailable : "导出复核";
+            var review = button(label, "ws-review", this::reviewExports);
+            review.setId("ws-review");
+            review.setGraphic(Icon.line("M4 13l5 5L20 6", 15));
+            review.setMaxWidth(Double.MAX_VALUE);
+            if (pending > 0) review.getStyleClass().add("ws-pending");
+            side.getChildren().add(review);
             section("分类", () -> dialogs.category(null, 0));
             for (var c : data.view().categories()) nav(c.name(), c.id(), null, c);
             for (long scope : new long[]{selected, 0}) {
@@ -229,6 +242,22 @@ final class WorkspacePage extends StackPane implements AutoCloseable {
             }
         }
         renderFiles();
+    }
+
+    private void reviewExports() {
+        var repo = repository;
+        long id = data.active().id();
+        var online = sources.get();
+        var review = new ExportReview(repo);
+        changed = true;
+        runBusy(() -> review.check(id, online), checks -> {
+            if (data == null) refresh(false);
+            else new ReviewDialog(this, dialogs, review).show(checks);
+        });
+    }
+
+    void exportCompleted() {
+        changed = true;
     }
 
     private void section(String title, Runnable create) {

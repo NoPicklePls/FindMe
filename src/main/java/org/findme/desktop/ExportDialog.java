@@ -161,6 +161,7 @@ final class ExportDialog {
             if (!result.issues().isEmpty()) body.getChildren().add(details(result.issues()));
             String title = "已导出 " + result.count() + " 份副本";
             if (!result.issues().isEmpty()) title += "  ·  " + result.issues().size() + " 条提示";
+            page.exportCompleted();
             dialogs.present(title, body, "完成", page::cancelDialog, false, null, null);
         });
     }

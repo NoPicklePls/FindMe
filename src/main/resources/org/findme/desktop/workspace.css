@@ -1,5 +1,12 @@
 /* 工作区主界面使用查找页同一套白底、雾蓝灰选中态与胶囊按钮。 */
 .workspace-page { -fx-background-color: white; }
+.ws-review { -fx-padding: 8 10; -fx-alignment: center-left; -fx-graphic-text-gap: 9; -fx-font-size: 13px; -fx-background-radius: 12; }
+.ws-review:hover { -fx-background-color: #ebeff5; }
+.ws-pending { -fx-text-fill: #895719; -fx-background-color: #fff1da; }
+#review-files { -fx-background-color: #f5f7fa; -fx-padding: 5; -fx-background-radius: 13; }
+#review-files .list-cell { -fx-text-fill: #37465b; -fx-background-color: transparent; -fx-background-radius: 9; -fx-padding: 8 10; -fx-font-size: 13px; }
+#review-files .list-cell:filled:hover { -fx-background-color: #ebf0f6; }
+#review-files .list-cell:filled:selected { -fx-background-color: #dfeeff; -fx-text-fill: #185bac; }
 .workspace-page .window-bar { -fx-padding: 18 18 20 26; }
 .ws-search, #ws-picker, .ws-dialog .combo-box, .ws-dialog .text-field {
     -fx-background-color: #f4f6fa; -fx-border-color: #e9edf3;
