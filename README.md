@@ -2,7 +2,7 @@
 
 FindMe 是一个 Windows 本地文档助手。JavaFX 桌面窗口和命令行共用文件名检索、属性筛选和离线正文检索代码。
 
-**当前做到 3.3　虚拟工作区。** 可在[查找结果中整理文件](#查重和相似版本)，将分散在不同目录的资料[加入工作区](#虚拟工作区)。默认只索引文件信息，正文检索和内容比较需要正文授权。可先用[样例演示](#用样例体验整理)试用。
+**当前做到 3.4　工作区文件管理。** 可在[查找结果中整理文件](#查重和相似版本)，将分散在不同目录的资料[加入工作区](#虚拟工作区)，按分类和标签查看。[自动分类接口](docs/自动分类接口.md)已预留，默认未启用。默认只索引文件信息，正文检索和内容比较需要正文授权。可先用[样例演示](#用样例体验整理)试用。
 
 ## 运行桌面窗口
 
@@ -20,7 +20,7 @@ java -jar .\target\findme.jar
 3. 选择“全部”“文件名”或“正文”并输入关键词。清空关键词可列出文件。“全部”合并文件名和正文的匹配结果。右侧显示所选文件的属性和命中段落，暂不渲染原文版式和图片。
 4. 点击“筛选”叠加位置、类型、修改时间和大小条件。个人库按来源名称筛选位置。近 7 天含今天，按本机日历计算，大小分界为 1,048,576 字节。点击“最新修改”切换排序。Ctrl+F 选中查询文字，左上角 FindMe 返回首页。
 
-首页第 4 个气泡“文件管理”直接进入当前库的工作区，关闭整理面板可回到查找页。首页 AI 输入框仅作交互演示，不发送、保存或执行任务。复原快照和建立快照只保留入口。
+首页第 4 个气泡“文件管理”进入当前库的[独立工作区页面](docs/screenshots/workspace-3.4.png)。左下角“文件查找”返回查找页。首页 AI 输入框仅作交互演示，不发送、保存或执行任务。复原快照和建立快照只保留入口。
 
 内置照片按 [Unsplash 许可](https://unsplash.com/license)使用，分别为 Aditya Chinchure 的[山间静湖](https://unsplash.com/photos/m7CZ2o_3YQA)和 Spencer DeMera 的[远山草坡](https://unsplash.com/photos/6A75BzBaMWU)。
 
@@ -66,11 +66,18 @@ java -jar .\target\findme.jar
 
 ## 虚拟工作区
 
-从首页“文件管理”或结果列表的“整理 → 工作区”进入。输入 1 至 40 个字符创建工作区，可切换、重命名或确认删除。在查找结果上右键点“加入工作区…”，选定目标后点“加入此工作区”。查重和版本提示中的每份结果也可以单独加入。仅有文件信息权限的文件同样可以加入。
+从首页选择“文件管理”。首次使用时点击“新建工作区”，输入 1 至 40 个字符。之后用顶部下拉框切换工作区，旁边的“•••”可新建、重命名或确认删除。右上角“添加文件”从当前授权库中选择，按住 Ctrl 可多选。也可在查找结果上右键点“加入工作区…”，选定目标后点“加入此工作区”，再点“进入管理页”。查重和版本提示中的每份结果也可以单独加入。仅有文件信息权限的文件同样可以加入。
+
+1. 在[分类清单](docs/screenshots/workspace-3.4.png)左侧点击分类旁的“＋”，创建“代码与数据”。用该分类旁的“•••”新建子分类“Java 源码”。每个文件在一个工作区内最多选一个分类，选择父分类可以一起查看子分类文件。顶部可按文件名筛选。
+2. 在“工作区标签”下新建“答辩要用”，在“全局标签”下新建“本周待交”。点击文件或选中后按 Enter，在弹窗中选分类、勾选多个标签，点击“完成”。拖到分类可改归属，拖到标签会追加标记。
+3. 点击[任务分栏](docs/screenshots/board-3.4.png)，按标签查看当前工作区。多标签文件可同时出现在多列。拖到其他标签列会保留原有标签，取消勾选可移除标签。
+4. 侧栏的全局标签汇总同一库中所有工作区的相关文件。标记只作用于所选的工作区关联，同一路径在两个工作区都打标时显示两条，分别标明工作区。删除全局标签会清除各工作区中该标签的所有标记。
+
+新加入的文件默认显示为“未分类”。本版没有接入模型，不会把文件信息发送给外部服务。以后接入归类器后，手动改过的分类和手动清空的分类优先保留。
 
 - 同一文件可属于多个工作区，同一工作区内按来源和相对路径去重。工作区内可以打开、定位、复制路径或移出文件。移出只解除当前关联，删除工作区也会保留磁盘原件。
 - 编辑后原路径不变，索引更新后显示新的文件信息。来源暂停、离线或子目录临时不可访问时暂时隐藏相关条目，恢复且重新收录后可见。移除来源、排除路径或扫描确认路径消失会解除相应关联。
-- 当前按路径关联。移动、改名后需重新加入。若原路径在两次扫描间直接换成另一份文件，工作区会跟随该路径。分类、标签、导出和变更提醒留待后续阶段。
+- 当前按路径关联。移动、改名后需重新加入。若原路径在两次扫描间直接换成另一份文件，工作区会跟随该路径。删除父分类会同时删除子分类，相关文件回到“未分类”，保留标签和工作区关联。
 
 ## 命令行验证整理
 
@@ -203,7 +210,9 @@ java -jar .\target\findme.jar scan-demo
 | `indexed_files` | `source_id` 与相对路径 `path` 共同标识一个文件。另存字节数 `size_bytes` 和创建、修改时间 `created_at`、`modified_at` |
 | `snapshots` | 每个成功扫描的来源对应一个唯一版本，供正文索引和查询校验 |
 | `workspaces` | 库内唯一的工作区编号和名称，独立于单个来源 |
-| `workspace_files` | 工作区编号、来源编号和相对路径构成联合主键，只存文件关联 |
+| `workspace_files` | 工作区编号、来源编号和相对路径构成联合主键，保存分类、归类方式及修订标记 |
+| `categories` | 工作区内的两级分类，顶层分类的父编号为空 |
+| `tags`、`file_tags` | 标签定义及文件关联的多对多标记，标签的工作区编号为空时全局可用 |
 
 命令行演示整批替换当前来源的文件记录。桌面端按路径删除旧行、添加或更新有变化的记录，写入失败会回滚。移除来源时通过外键删除相关记录，保留工作区本身和磁盘原件。
 
@@ -329,6 +338,9 @@ Get-Content -LiteralPath .\logs\findme.log -Encoding UTF8 -Tail 20
 | [ComparisonScope.java](src/main/java/org/findme/search/ComparisonScope.java) 与 [DuplicateFinder.java](src/main/java/org/findme/search/DuplicateFinder.java) | 校验当前结果的授权和索引，确认文件内容完全相同 |
 | [VersionFinder.java](src/main/java/org/findme/search/VersionFinder.java) 与 [VersionSimilarity.java](src/main/java/org/findme/search/VersionSimilarity.java) | 读取候选正文，按三字符片段计分，分开处理精确副本 |
 | [WorkspaceStore.java](src/main/java/org/findme/storage/WorkspaceStore.java) | 工作区名称、文件关联、权限变动与刷新后的清理 |
+| [WorkspaceCatalog.java](src/main/java/org/findme/storage/WorkspaceCatalog.java) | 分类、标签、手动改动与自动归类结果校验 |
+| [FileClassifier.java](src/main/java/org/findme/workspace/FileClassifier.java) 与 [ClassificationService.java](src/main/java/org/findme/storage/ClassificationService.java) | 可替换的自动分类接口，加入后归类和批量处理 |
+| [WorkspacePage.java](src/main/java/org/findme/desktop/WorkspacePage.java) 与 [WorkspaceFiles.java](src/main/java/org/findme/desktop/WorkspaceFiles.java) | 独立工作区页面、清单、任务分栏与拖放 |
 | [OrganizePanel.java](src/main/java/org/findme/desktop/OrganizePanel.java)、[OrganizedFiles.java](src/main/java/org/findme/desktop/OrganizedFiles.java) 与 [WorkspaceControls.java](src/main/java/org/findme/desktop/WorkspaceControls.java) | 整理面板、结果列表和工作区基础操作 |
 | [OrganizeDemo.java](src/main/java/org/findme/cli/OrganizeDemo.java) | 自建样例，验证查重、版本提示和工作区保存 |
 | [BubbleMotion.java](src/main/java/org/findme/desktop/BubbleMotion.java) 与 [BubbleMotionTest.java](src/test/java/org/findme/desktop/BubbleMotionTest.java) | 气泡受力和回弹，验证连续切换及不同帧率下的位置 |

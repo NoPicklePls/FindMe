@@ -93,7 +93,11 @@ final class WorkspaceControls extends VBox {
         var create = button("新建", "source-link", () -> editor(null));
         var rename = button("重命名", "source-link", () -> editor(view.current()));
         var delete = button("删除工作区", "source-more", () -> confirmDelete(view.current()));
-        getChildren().add(line(6, picker, create, rename, delete));
+        var controls = line(6, picker, create, rename, delete);
+        if (panel.canManage()) {
+            controls.getChildren().add(button("进入管理页", "source-link", () -> panel.manage(id)));
+        }
+        getChildren().add(controls);
         if (target != null) {
             var file = target;
             var name = fill("已选    " + file.fileName());

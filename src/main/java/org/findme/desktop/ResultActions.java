@@ -94,6 +94,10 @@ final class ResultActions implements AutoCloseable {
         return prompt.isVisible();
     }
 
+    void blockWhileConfirming(WorkspacePage workspace) {
+        prompt.visibleProperty().addListener((observable, old, visible) -> workspace.setDisable(visible));
+    }
+
     void hideMenu() {
         if (menu != null) menu.hide();
     }

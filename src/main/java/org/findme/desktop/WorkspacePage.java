@@ -1,0 +1,433 @@
+package org.findme.desktop;
+
+import javafx.application.Platform;
+import javafx.beans.binding.Bindings;
+import javafx.css.PseudoClass;
+import javafx.geometry.Pos;
+import javafx.geometry.Side;
+import javafx.scene.Node;
+import javafx.scene.control.*;
+import javafx.scene.input.KeyCode;
+import javafx.scene.layout.*;
+import javafx.util.StringConverter;
+import org.findme.search.SearchService;
+import org.findme.storage.ScanRepository;
+import org.findme.storage.WorkspaceCatalog;
+import org.findme.storage.WorkspaceCatalog.Item;
+import org.findme.storage.WorkspaceCatalog.Tag;
+import org.findme.storage.WorkspaceStore;
+import org.findme.storage.WorkspaceStore.Workspace;
+import org.findme.workspace.FileClassifier.Category;
+import org.findme.workspace.FileClassifier;
+import org.slf4j.LoggerFactory;
+
+import java.io.IOException;
+import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.Executor;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+
+import static org.findme.desktop.OrganizePanel.line;
+
+/** 3.4 独立文件管理页。复用查找页的当前库、后台队列和打开文件前的安全检查。 */
+final class WorkspacePage extends StackPane implements AutoCloseable {
+    private static final PseudoClass ACTIVE = PseudoClass.getPseudoClass("active");
+    private final Executor worker;
+    private final Supplier<ScanRepository> current;
+    private final Runnable home;
+    private final VBox surface = new VBox();
+    private final VBox side = new VBox(3);
+    private final VBox main = new VBox(14);
+    private final TextField query = new TextField();
+    private final ComboBox<Workspace> picker = new ComboBox<>();
+    private final Label library = new Label();
+    private final Button more = new Button("•••");
+    private final WorkspaceDialogs dialogs = new WorkspaceDialogs(this);
+    private final WorkspaceFiles files = new WorkspaceFiles(this, dialogs::edit);
+    private long selected, category = -1;
+    private Tag tag;
+    private boolean board, loading, changed, writing;
+    private int request;
+    private ContextMenu menu;
+    final ResultActions actions;
+    WorkspaceData data;
+    ScanRepository repository;
+    WorkspaceStore store;
+    WorkspaceCatalog catalog;
+    private final Supplier<Set<Long>> sources;
+    private final FileClassifier classifier;
+
+    WorkspacePage(WindowFrame frame, Executor worker, Supplier<ScanRepository> current,
+                  ResultActions actions, Runnable home, Runnable search, Supplier<Set<Long>> sources, FileClassifier classifier) {
+        this.worker = worker;
+        this.current = current;
+        this.actions = actions;
+        this.home = home;
+        this.sources = sources;
+        this.classifier = classifier;
+        setVisible(false);
+        managedProperty().bind(visibleProperty());
+        setId("workspace-page");
+        getStyleClass().add("workspace-page");
+        getStylesheets().add(getClass().getResource("workspace.css").toExternalForm());
+        var brand = Icon.button("工作区返回首页", "M15 5l-7 7 7 7");
+        brand.setText("FindMe");
+        brand.getStyleClass().add("brand");
+        brand.setOnAction(e -> home.run());
+        picker.setId("ws-picker");
+        picker.setAccessibleText("切换工作区");
+        picker.setPromptText("工作区");
+        picker.setConverter(new StringConverter<>() {
+            @Override public String toString(Workspace w) { return w == null ? "" : w.name(); }
+            @Override public Workspace fromString(String value) { throw new UnsupportedOperationException(); }
+        });
+        picker.setOnAction(e -> {
+            if (!loading && picker.getValue() != null && picker.getValue().id() != selected) {
+                selectSpace(picker.getValue().id());
+            }
+        });
+        more.setAccessibleText("管理工作区");
+        more.setTooltip(new Tooltip("新建、重命名或删除工作区"));
+        more.getStyleClass().add("source-more");
+        more.setOnAction(e -> spaceMenu());
+        query.setPromptText("搜索工作区文件");
+        query.setAccessibleText("搜索工作区文件");
+        query.setId("ws-query");
+        query.setMinWidth(0);
+        query.textProperty().addListener((o, old, value) -> { if (!loading) renderFiles(); });
+        HBox.setHgrow(query, Priority.ALWAYS);
+        var searchBox = line(8, Icon.line(Icon.SEARCH, 17), query);
+        searchBox.getStyleClass().add("ws-search");
+        searchBox.setMinWidth(0);
+        HBox.setHgrow(searchBox, Priority.ALWAYS);
+        var bar = line(8, picker, more, searchBox);
+        bar.maxWidthProperty().bind(Bindings.min(650, widthProperty().subtract(334)));
+        var header = frame.header(brand, bar);
+        header.setMinHeight(USE_PREF_SIZE);
+        var scroll = new ScrollPane(side);
+        scroll.setFitToWidth(true);
+        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scroll.setMinHeight(0);
+        VBox.setVgrow(scroll, Priority.ALWAYS);
+        library.getStyleClass().add("source-muted");
+        var lookup = button("文件查找", "source-link", search);
+        var rail = new VBox(8, scroll, line(4, library, lookup));
+        rail.getStyleClass().add("ws-rail");
+        rail.prefWidthProperty().bind(Bindings.min(224, widthProperty().multiply(.228)));
+        rail.setMinWidth(USE_PREF_SIZE);
+        rail.setMaxWidth(USE_PREF_SIZE);
+        main.setMinSize(0, 0);
+        main.getStyleClass().add("ws-main");
+        HBox.setHgrow(main, Priority.ALWAYS);
+        var body = new HBox(22, rail, main);
+        body.getStyleClass().add("ws-body");
+        body.setMinHeight(0);
+        VBox.setVgrow(body, Priority.ALWAYS);
+        surface.getChildren().addAll(header, body);
+        getChildren().addAll(surface, dialogs);
+        surface.disableProperty().bind(dialogs.visibleProperty());
+        setOnKeyPressed(e -> {
+            if (actions.confirming()) return;
+            if (e.getCode() == KeyCode.ESCAPE) {
+                if (dialogs.isVisible()) cancelDialog();
+                else home.run();
+                e.consume();
+            } else if (e.getCode() == KeyCode.F && e.isShortcutDown() && !dialogs.isVisible()) {
+                focusInput();
+                e.consume();
+            }
+        });
+    }
+
+    void focusInput() { query.requestFocus(); query.selectAll(); }
+
+    SearchService searchService() {
+        var online = sources.get();
+        return online == null ? new SearchService(repository) : new SearchService(repository, online);
+    }
+
+    void open(long id, boolean demo) {
+        setVisible(true);
+        library.setText(demo ? "临时样例库" : "我的文件库");
+        if (current.get() != repository) selected = 0;
+        selectSpace(id == 0 ? selected : id);
+        focusInput();
+    }
+
+    private void selectSpace(long id) {
+        selected = id;
+        category = -1;
+        tag = null;
+        board = false;
+        loading = true;
+        query.clear();
+        loading = false;
+        refresh(false);
+    }
+
+    void refresh(boolean lostAccess) {
+        if (!isVisible()) return;
+        if (lostAccess) {
+            if (menu != null) menu.hide();
+            data = null;
+            side.getChildren().clear();
+            main.getChildren().clear();
+            dialogs.hide();
+        }
+        if (writing || dialogs.isVisible()) {
+            changed = true;
+            return;
+        }
+        changed = false;
+        repository = current.get();
+        if (repository == null) {
+            main.getChildren().setAll(new Label("文件库尚未就绪，请到文件查找页检查来源"));
+            more.setDisable(true);
+            return;
+        }
+        var repo = repository;
+        store = new WorkspaceStore(repo, classifier);
+        catalog = new WorkspaceCatalog(repo);
+        long id = selected;
+        long global = tag != null && tag.global() ? tag.id() : 0;
+        if (data == null || data.active() == null || data.active().id() != id) {
+            data = null;
+            side.getChildren().clear();
+            main.getChildren().setAll(new Label("正在读取工作区…"));
+        }
+        more.setDisable(true);
+        submit(() -> WorkspaceData.load(repo, id, global), view -> {
+            data = view;
+            loading = true;
+            picker.getItems().setAll(view.spaces());
+            picker.setValue(view.active());
+            picker.setDisable(view.active() == null);
+            more.setDisable(false);
+            loading = false;
+            selected = view.active() == null ? 0 : view.active().id();
+            if (tag != null && (selected == 0 || !data.view().tags().contains(tag))) tag = null;
+            if (category > 0 && (selected == 0 || data.view().categories().stream().noneMatch(c -> c.id() == category))) {
+                category = -1;
+            }
+            render();
+        });
+    }
+
+    private void render() {
+        side.getChildren().clear();
+        if (data == null) return;
+        if (data.active() != null) {
+            nav("全部文件", -1, null, null);
+            nav("未分类", 0, null, null);
+            section("分类", () -> dialogs.category(null, 0));
+            for (var c : data.view().categories()) nav(c.name(), c.id(), null, c);
+            for (long scope : new long[]{selected, 0}) {
+                section(scope == 0 ? "全局标签" : "工作区标签", () -> dialogs.tag(null, scope));
+                for (var t : data.view().tags()) if (t.workspaceId() == scope) nav(t.name(), -1, t, null);
+            }
+        }
+        renderFiles();
+    }
+
+    private void section(String title, Runnable create) {
+        var heading = new Label(title);
+        heading.getStyleClass().add("source-muted");
+        heading.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(heading, Priority.ALWAYS);
+        var add = Icon.button("新建" + title, "M12 5v14M5 12h14");
+        add.setTooltip(new Tooltip(add.getAccessibleText()));
+        add.setOnAction(e -> create.run());
+        var row = line(6, heading, add);
+        row.getStyleClass().add("ws-section");
+        side.getChildren().add(row);
+    }
+
+    private void nav(String name, long id, Tag mark, Category group) {
+        var link = button(name, "ws-link", () -> {
+            board = false;
+            category = id;
+            tag = mark;
+            if (mark != null && mark.global()) refresh(false);
+            else render();
+        });
+        link.setMinWidth(0);
+        link.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(link, Priority.ALWAYS);
+        link.setTooltip(new Tooltip(name));
+        String symbol = mark != null ? "M12 4H4v8l9 9 8-8zM8 8h.1" : id == -1
+                ? "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" : Icon.FOLDER;
+        link.setGraphic(Icon.line(symbol, 15));
+        var row = line(1, link);
+        row.getStyleClass().add("ws-nav");
+        if (group != null && group.parentId() != 0) row.getStyleClass().add("ws-child");
+        row.pseudoClassStateChanged(ACTIVE, !board && java.util.Objects.equals(tag, mark) && category == id);
+        if (mark != null || group != null) {
+            var options = new Button("•••");
+            options.getStyleClass().add("ws-options");
+            options.setAccessibleText("管理" + name);
+            options.setOnAction(e -> {
+                var popup = menu();
+                if (group != null) {
+                    if (group.parentId() == 0) option(popup, "新建子分类", () -> dialogs.category(null, id));
+                    option(popup, "重命名", () -> dialogs.category(group, group.parentId()));
+                    option(popup, "删除分类", () -> dialogs.deleteCategory(group));
+                } else {
+                    option(popup, "重命名", () -> dialogs.tag(mark, mark.workspaceId()));
+                    option(popup, "删除标签", () -> dialogs.deleteTag(mark));
+                }
+                popup.show(options, Side.BOTTOM, 0, 3);
+            });
+            row.getChildren().add(options);
+        }
+        if (mark != null || id >= 0) files.target(row, id, mark);
+        side.getChildren().add(row);
+    }
+
+    private void renderFiles() {
+        if (data == null) return;
+        if (data.active() == null) {
+            var title = new Label("新建你的第一个工作区");
+            title.getStyleClass().add("heading");
+            var intro = new VBox(16, title, new Label("把不同文件夹的资料放在一起，保留原文件的位置。"),
+                    button("新建工作区", "source-primary", () -> dialogs.workspace(null)));
+            intro.setAlignment(Pos.CENTER);
+            VBox.setVgrow(intro, Priority.ALWAYS);
+            main.getChildren().setAll(intro);
+            return;
+        }
+        var rows = data.filter(category, tag, query.getText());
+        boolean global = tag != null && tag.global();
+        String title = board ? "按任务查看" : tag != null ? (global ? "跨工作区 · " : "") + tag.name()
+                : category == -1 ? "全部文件" : category == 0 ? "未分类" : data.view().categories().stream()
+                .filter(c -> c.id() == category).map(c -> WorkspaceData.title(data.view(), c)).findFirst().orElse("");
+        var heading = new Label(title);
+        heading.getStyleClass().add("heading");
+        heading.setMinWidth(0);
+        heading.setTooltip(new Tooltip(title));
+        var count = new Label(rows.size() + (global ? " 条关联" : " 份文件"));
+        count.getStyleClass().add("source-muted");
+        count.setMinWidth(USE_PREF_SIZE);
+        var spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+        var toggle = button(board ? "分类清单" : "任务分栏", "ws-toggle", () -> {
+            category = -1;
+            tag = null;
+            board = !board;
+            render();
+        });
+        var add = button("添加文件", "source-primary", dialogs::pick);
+        add.setGraphic(Icon.line("M12 5v14M5 12h14", 14));
+        var top = line(11, heading, count, spacer, toggle, add);
+        if (global) top.getChildren().remove(add);
+        Node rowsView = board ? files.board(rows) : files.list(rows, false, global);
+        VBox.setVgrow(rowsView, Priority.ALWAYS);
+        main.getChildren().setAll(top, rowsView);
+    }
+
+    private void spaceMenu() {
+        var popup = menu();
+        option(popup, "新建工作区", () -> dialogs.workspace(null));
+        if (data.active() != null) {
+            var active = data.active();
+            option(popup, "重命名工作区", () -> dialogs.workspace(active));
+            option(popup, "删除工作区", () -> dialogs.deleteWorkspace(active));
+        }
+        popup.show(more, Side.BOTTOM, 0, 3);
+    }
+
+    private ContextMenu menu() {
+        if (menu != null) menu.hide();
+        menu = new ContextMenu();
+        menu.getStyleClass().add("file-menu");
+        return menu;
+    }
+
+    private static void option(ContextMenu popup, String title, Runnable action) {
+        var item = new MenuItem(title);
+        item.setOnAction(e -> action.run());
+        popup.getItems().add(item);
+    }
+
+    void saveFile(Item item, long id, Set<Long> tags) {
+        var service = catalog;
+        save(() -> service.edit(item, id, tags), "已更新分类和标签");
+    }
+
+    @FunctionalInterface interface Write { void run() throws Exception; }
+
+    void save(Write operation, String message) {
+        saveSpace(() -> { operation.run(); return null; }, message);
+    }
+
+    void saveSpace(Callable<Long> operation, String message) {
+        if (writing) return;
+        writing = true;
+        changed = true;
+        setDisable(true);
+        submit(operation, id -> {
+            writing = false;
+            setDisable(false);
+            dialogs.hide();
+            if (id != null) selectSpace(id);
+            else refresh(false);
+            actions.feedback(message, false);
+        });
+    }
+
+    <T> void submit(Callable<T> operation, Consumer<T> done) {
+        int ticket = ++request;
+        worker.execute(() -> {
+            try {
+                var value = operation.call();
+                Platform.runLater(() -> {
+                    if (ticket == request && isVisible()) done.accept(value);
+                });
+            } catch (Exception error) {
+                Platform.runLater(() -> {
+                    if (ticket != request || !isVisible()) return;
+                    writing = false;
+                    setDisable(false);
+                    String reason = error instanceof IllegalArgumentException || error instanceof IOException
+                            || error instanceof CancellationException ? error.getMessage() : "工作区暂时不可用，请重试";
+                    if (error instanceof java.sql.SQLException) {
+                        LoggerFactory.getLogger(WorkspacePage.class).warn("工作区操作失败", error);
+                    }
+                    if (dialogs.isVisible()) dialogs.error(reason);
+                    else {
+                        actions.feedback(reason, true);
+                        main.getChildren().setAll(button("重新读取工作区", "source-link", () -> refresh(false)));
+                    }
+                });
+            }
+        });
+    }
+
+    void cancelDialog() {
+        if (writing) return;
+        request++;
+        dialogs.hide();
+        if (changed) refresh(false);
+    }
+
+    static Button button(String title, String style, Runnable click) {
+        var b = new Button(title);
+        b.setMinWidth(USE_PREF_SIZE);
+        b.getStyleClass().add(style);
+        b.setOnAction(e -> click.run());
+        return b;
+    }
+
+    void leave() {
+        request++;
+        if (menu != null) menu.hide();
+        dialogs.hide();
+        setVisible(false);
+        data = null;
+        main.getChildren().clear();
+        side.getChildren().clear();
+    }
+
+    @Override public void close() { leave(); files.close(); }
+}

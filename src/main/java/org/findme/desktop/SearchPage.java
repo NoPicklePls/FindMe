@@ -15,6 +15,7 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.util.Duration;
 import org.findme.storage.ScanRepository;
+import org.findme.workspace.FileClassifier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -37,16 +38,18 @@ final class SearchPage extends StackPane implements AutoCloseable {
     private final SearchResults results = new SearchResults(actions, this::focusInput);
     private final PauseTransition delay = new PauseTransition(Duration.millis(200));
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
-    private final OrganizePanel organize = new OrganizePanel(worker, actions, this::focusInput);
+    private final OrganizePanel organize;
     private final SourceController sources;
     private final SourceManager manager;
+    private final WorkspacePage workspace;
     private volatile DemoLibrary examples;
     private volatile long revision;
     private boolean demo;
     private boolean syncing;
     private Set<Long> active = Set.of();
 
-    SearchPage(WindowFrame frame, Runnable back, SourceController sources, CloseBehavior closeBehavior) {
+    SearchPage(WindowFrame frame, Runnable back, SourceController sources, CloseBehavior closeBehavior,
+               FileClassifier classifier) {
         getStyleClass().add("search-page");
         getStylesheets().add(getClass().getResource("file-actions.css").toExternalForm());
         var home = Icon.button("返回 FindMe 首页", "M15 5l-7 7 7 7");
@@ -63,12 +66,17 @@ final class SearchPage extends StackPane implements AutoCloseable {
         filters.attach(this, bar, this::schedule);
         this.sources = sources;
         manager = new SourceManager(sources, closeBehavior, this::setDemo, this::focusInput);
-        getChildren().addAll(manager, organize);
+        organize = new OrganizePanel(worker, actions, this::focusInput, classifier);
+        workspace = new WorkspacePage(frame, worker, this::repository, actions, back, () -> enter(false),
+                () -> demo ? null : active, classifier);
+        getChildren().addAll(manager, organize, workspace);
+        organize.onManage(id -> showWorkspace(id));
         actions.attach(this, content, manager, organize, this::openOrganizer);
+        actions.blockWhileConfirming(workspace);
         results.onOrganize(row -> openOrganizer(OrganizePanel.Tab.DUPLICATES, row));
         results.libraryButton().setOnAction(e -> manager.open(demo));
         setOnKeyPressed(event -> {
-            if (manager.isVisible() || organize.isVisible() || actions.confirming()) return;
+            if (manager.isVisible() || organize.isVisible() || workspace.isVisible() || actions.confirming()) return;
             if (event.getCode() == KeyCode.ESCAPE && !results.collapse()) back.run();
             if (event.isShortcutDown() && event.getCode() == KeyCode.F) focusInput();
         });
@@ -89,12 +97,24 @@ final class SearchPage extends StackPane implements AutoCloseable {
     }
 
     void focusInput() {
+        if (workspace.isVisible()) { workspace.focusInput(); return; }
         query.requestFocus();
         query.selectAll();
     }
 
-    void openWorkspace() {
-        openOrganizer(OrganizePanel.Tab.WORKSPACE, null);
+    void enter(boolean manage) {
+        actions.hideMenu();
+        if (manage) showWorkspace(0);
+        else {
+            workspace.leave();
+            content.setVisible(true);
+            focusInput();
+        }
+    }
+
+    private void showWorkspace(long id) {
+        content.setVisible(false);
+        workspace.open(id, demo);
     }
 
     private void openOrganizer(OrganizePanel.Tab tab, LibrarySearch.Result row) {
@@ -145,14 +165,17 @@ final class SearchPage extends StackPane implements AutoCloseable {
         if (demo) return;
         var online = sources.sources().stream().filter(LocalLibrary.Source::online)
                 .map(LocalLibrary.Source::id).collect(Collectors.toSet());
-        if (!online.containsAll(active) || !sources.problem().isEmpty()) organize.updated(List.of());
-        boolean preserve = online.containsAll(active) && !active.isEmpty();
+        boolean lostAccess = !online.containsAll(active) || !sources.problem().isEmpty();
+        if (lostAccess) organize.updated(List.of());
+        boolean preserve = !lostAccess && !active.isEmpty();
         active = online;
+        workspace.refresh(lostAccess);
         search(preserve);
     }
 
     void setControlsOpacity(double opacity) {
         content.setOpacity(opacity);
+        workspace.setOpacity(opacity);
     }
 
     private HBox searchBar() {
@@ -247,6 +270,7 @@ final class SearchPage extends StackPane implements AutoCloseable {
         delay.stop();
         revision++;
         organize.close();
+        workspace.close();
         results.close();
         actions.close();
         worker.execute(() -> {

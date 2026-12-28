@@ -22,6 +22,7 @@ import org.findme.search.VersionFinder;
 import org.findme.search.VersionSimilarity;
 import org.findme.storage.ScanRepository;
 import org.findme.storage.WorkspaceStore;
+import org.findme.workspace.FileClassifier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -58,8 +59,24 @@ final class OrganizePanel extends StackPane {
     private Tab tab;
     private Task<?> pending;
     private boolean saving;
+    private final FileClassifier classifier;
+    private java.util.function.LongConsumer manage;
+
+    void onManage(java.util.function.LongConsumer manage) { this.manage = manage; }
+
+    void manage(long id) {
+        close();
+        manage.accept(id);
+    }
+
+    boolean canManage() { return manage != null; }
 
     OrganizePanel(Executor worker, ResultActions actions, Runnable focusSearch) {
+        this(worker, actions, focusSearch, null);
+    }
+
+    OrganizePanel(Executor worker, ResultActions actions, Runnable focusSearch, FileClassifier classifier) {
+        this.classifier = classifier;
         this.worker = worker;
         this.actions = actions;
         this.focusSearch = focusSearch;
@@ -113,7 +130,7 @@ final class OrganizePanel extends StackPane {
         this.repository = repository;
         this.rows = rows;
         reference = selected == null ? null : selected.file();
-        workspace = new WorkspaceControls(this, new WorkspaceStore(repository));
+        workspace = new WorkspaceControls(this, new WorkspaceStore(repository, classifier));
         files.setSampleRoot(sampleRoot);
         library.setText(sampleRoot != null ? "样例库 · 退出后清空" : "我的文件库");
         actions.hideMenu();

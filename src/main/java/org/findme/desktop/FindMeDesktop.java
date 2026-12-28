@@ -6,6 +6,7 @@ import javafx.scene.paint.Color;
 import javafx.stage.Screen;
 import javafx.stage.Stage;
 import javafx.stage.StageStyle;
+import org.findme.workspace.FileClassifier;
 
 import java.nio.file.Path;
 
@@ -18,6 +19,16 @@ public final class FindMeDesktop extends Application {
     private boolean switching;
     private CloseBehavior closeBehavior;
     private static final Path LIBRARY = Path.of("data", "library");
+    private final FileClassifier classifier;
+
+    public FindMeDesktop() {
+        this(null);
+    }
+
+    /** 将来在应用启动处注入已获授权的本地实现。两个添加入口共用此配置。 */
+    public FindMeDesktop(FileClassifier classifier) {
+        this.classifier = classifier;
+    }
 
     public static void launchDesktop() {
         launch(FindMeDesktop.class);
@@ -54,14 +65,14 @@ public final class FindMeDesktop extends Application {
     private void openSearch(boolean workspace) {
         if (switching) return;
         if (search == null) {
-            search = new SearchPage(frame, () -> switchPage(false), sources, closeBehavior);
+            search = new SearchPage(frame, () -> switchPage(false), sources, closeBehavior, classifier);
             frame.getChildren().add(search);
             // 首次创建控件和排版的耗时不计入动画进度。
             frame.applyCss();
             frame.layout();
         }
+        search.enter(workspace);
         switchPage(true);
-        if (workspace) search.openWorkspace();
     }
 
     private void switchPage(boolean entering) {
