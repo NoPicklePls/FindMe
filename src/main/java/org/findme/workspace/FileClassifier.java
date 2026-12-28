@@ -1,6 +1,7 @@
 package org.findme.workspace;
 
 import java.util.List;
+import java.time.Instant;
 import java.util.Optional;
 
 /**
@@ -10,7 +11,8 @@ import java.util.Optional;
 @FunctionalInterface
 public interface FileClassifier {
     record Category(long id, long parentId, String name) {}
-    record Input(String fileName, String extension, long sizeBytes, List<Category> categories) {
+    record Input(String fileName, String extension, long sizeBytes, Instant lastModifiedTime,
+                 List<Category> categories) {
         public Input {
             categories = List.copyOf(categories);
         }

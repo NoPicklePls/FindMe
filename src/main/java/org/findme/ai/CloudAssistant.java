@@ -1,0 +1,116 @@
+package org.findme.ai;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.findme.workspace.FileClassifier;
+
+import java.io.IOException;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.concurrent.CancellationException;
+
+/** 一次启用对应一个会话。切换模型或关闭授权后丢弃旧会话返回的结果。 */
+public final class CloudAssistant implements FileClassifier {
+    public record SearchProposal(String fileName, String content, String extension, int modifiedWithinDays) {}
+    private record Session(CloudModel model, boolean allowClassification) {}
+    private volatile Session session;
+
+    static final ObjectMapper JSON = new ObjectMapper()
+            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+            .enable(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY);
+
+    public void enable(CloudModel model, boolean allowClassification) {
+        session = new Session(Objects.requireNonNull(model), allowClassification);
+    }
+
+    public void disable() { session = null; }
+
+    /** 仅由主动提交触发。调用方负责展示并确认要发送的文本。 */
+    public Optional<SearchProposal> suggestSearch(String confirmedText) throws IOException, InterruptedException {
+        var current = session;
+        if (current == null) throw new IllegalStateException("尚未启用云端搜索");
+        if (confirmedText == null || confirmedText.isBlank() || confirmedText.length() > 1000) {
+            throw new IllegalArgumentException("请输入 1 至 1000 个字符的搜索需求");
+        }
+        var result = request(current, CloudModel.Task.SEARCH, Map.of("query", confirmedText));
+        String action = text(result, "action");
+        if (action.equals("UNSUPPORTED") && result.size() == 1) return Optional.empty();
+        if (!action.equals("SEARCH") || result.size() != 5) throw invalid();
+        String name = text(result, "fileName");
+        String content = text(result, "content");
+        String extension = text(result, "extension").toLowerCase(Locale.ROOT);
+        if (!extension.matches("[\\p{L}\\p{N}_+-]{0,32}")) throw invalid();
+        long days = number(result, "modifiedWithinDays");
+        if (days > 36500 || (name.isEmpty() && content.isEmpty() && extension.isEmpty() && days == 0)) {
+            throw invalid();
+        }
+        return Optional.of(new SearchProposal(name, content, extension, (int) days));
+    }
+
+    /** 白名单逐项构造请求。以后本地 Input 增加字段也不会自动发送。 */
+    @Override public Optional<Suggestion> classify(Input input) throws IOException, InterruptedException {
+        var current = session;
+        if (current == null || !current.allowClassification() || input.categories().isEmpty()) return Optional.empty();
+        if (input.fileName().matches("(?s).*[\\\\/:].*") || input.extension().matches("(?s).*[\\\\/:].*")) {
+            throw new IllegalArgumentException("不能使用文件路径归类");
+        }
+        var categories = input.categories().stream()
+                .map(c -> Map.of("id", c.id(), "parentId", c.parentId(), "name", c.name())).toList();
+        var fields = Map.of("fileName", input.fileName(), "extension", input.extension(), "sizeBytes", input.sizeBytes(),
+                "lastModifiedTime", input.lastModifiedTime().toString(), "categories", categories);
+        var result = request(current, CloudModel.Task.CLASSIFY, fields);
+        if (result.size() != 1) throw invalid();
+        long id = number(result, "categoryId");
+        if (id == 0) return Optional.empty();
+        if (input.categories().stream().noneMatch(c -> c.id() == id)) throw invalid();
+        return Optional.of(new Suggestion(id, "云端分类建议"));
+    }
+
+    private JsonNode request(Session current, CloudModel.Task task, Map<String, ?> fields)
+            throws IOException, InterruptedException {
+        String input = JSON.writeValueAsString(fields);
+        if (input.length() > 32000) throw new IOException("输入过长，请减少候选分类");
+        checkSession(current);
+        String reply = current.model().complete(task, input);
+        checkSession(current);
+        return parse(reply);
+    }
+
+    private void checkSession(Session expected) {
+        if (session != expected || Thread.currentThread().isInterrupted()) {
+            throw new CancellationException("本次云端请求已取消");
+        }
+    }
+
+    static JsonNode parse(String json) throws IOException {
+        if (json == null || json.isBlank() || json.length() > 65536) throw invalid();
+        try {
+            var node = JSON.readTree(json);
+            if (node == null || !node.isObject()) throw invalid();
+            return node;
+        } catch (JsonProcessingException e) {
+            throw invalid();
+        }
+    }
+
+    private static String text(JsonNode node, String key) throws IOException {
+        var field = node.path(key);
+        if (!field.isTextual() || field.textValue().length() > 256
+                || field.textValue().codePoints().anyMatch(Character::isISOControl)) throw invalid();
+        return field.textValue().strip();
+    }
+
+    private static long number(JsonNode node, String key) throws IOException {
+        var field = node.path(key);
+        if (!field.isIntegralNumber() || !field.canConvertToLong() || field.longValue() < 0) throw invalid();
+        return field.longValue();
+    }
+
+    static IOException invalid() {
+        return new IOException("云端返回的格式或条件无效，请重试或使用手动操作");
+    }
+}

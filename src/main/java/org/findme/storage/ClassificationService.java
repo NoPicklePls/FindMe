@@ -58,7 +58,8 @@ public final class ClassificationService {
         var file = item.file();
         try {
             var offer = catalog.checkPending(item, view.categories());
-            var input = new Input(file.fileName(), file.extension(), file.sizeBytes(), view.categories());
+            var input = new Input(file.fileName(), file.extension(), file.sizeBytes(),
+                    file.lastModifiedTime(), view.categories());
             FileClassifier.Suggestion suggestion;
             try {
                 // 推理期间不持有数据库事务。无结果、异常和不合法的编号都不能改变工作区。

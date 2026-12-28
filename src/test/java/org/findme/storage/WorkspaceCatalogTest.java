@@ -1,6 +1,8 @@
 package org.findme.storage;
 
 import org.findme.access.ScanSource;
+import org.findme.ai.CloudAssistant;
+import org.findme.ai.CloudModel;
 import org.findme.model.FileMetadata;
 import org.findme.scanner.FileMetadataReader;
 import org.findme.storage.WorkspaceCatalog.Origin;
@@ -133,6 +135,7 @@ class WorkspaceCatalogTest {
             assertEquals("设计.docx", input.fileName());
             assertEquals("docx", input.extension());
             assertEquals(file.sizeBytes(), input.sizeBytes());
+            assertEquals(file.lastModifiedTime(), input.lastModifiedTime());
             assertEquals(catalog.view(a).categories(), input.categories());
             assertThrows(UnsupportedOperationException.class, () -> input.categories().clear());
             return Optional.of(new Suggestion(child, "文档"));
@@ -144,6 +147,30 @@ class WorkspaceCatalogTest {
         assertEquals(Origin.AUTO, item().origin());
         catalog.edit(item(), parent, Set.of());
         assertEquals(Origin.MANUAL, item().origin());
+    }
+
+    @Test void cloudAdapterRespectsSeparateConsentAndManualOverrides() throws Exception {
+        var assistant = new CloudAssistant();
+        var calls = new AtomicInteger();
+        CloudModel model = (task, json) -> {
+            assertEquals(CloudModel.Task.CLASSIFY, task);
+            assertFalse(json.contains("外部资料"));
+            assertFalse(json.contains("原件"));
+            calls.incrementAndGet();
+            return "{\"categoryId\":" + child + "}";
+        };
+        assistant.enable(model, false);
+        assertEquals(NO_MATCH, classify(assistant).status());
+        assertEquals(0, calls.get());
+        assistant.enable(model, true);
+        store.remove(a, file);
+        assertTrue(new WorkspaceStore(repo, assistant).add(a, file));
+        assertEquals(child, item().categoryId());
+        assertEquals(Origin.AUTO, item().origin());
+        catalog.edit(item(), parent, Set.of());
+        assertEquals(SKIPPED, classify(assistant).status());
+        assertEquals(1, calls.get());
+        assertEquals(parent, item().categoryId());
     }
 
     private ClassificationService.Result classify(FileClassifier classifier) {
