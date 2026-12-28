@@ -466,7 +466,7 @@ public final class ScanRepository {
     }
 
     /** null 表示来源失效，空字符串表示已授权但还没有首次扫描结果。 */
-    private String activeVersion(Connection connection, long id) throws SQLException {
+    String activeVersion(Connection connection, long id) throws SQLException {
         try (var query = connection.prepareStatement("""
                 SELECT COALESCE(version, '') FROM sources
                 LEFT JOIN snapshots ON sources.id = snapshots.source_id

@@ -6,6 +6,9 @@ import org.findme.access.ScanSource;
 import org.findme.model.FileMetadata;
 import org.findme.model.ScanResult;
 import org.findme.scanner.FileMetadataReader;
+import org.findme.storage.WorkspaceCatalog.Item;
+import org.findme.storage.WorkspaceCatalog.Origin;
+import org.findme.workspace.FileClassifier;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -21,16 +24,23 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
 
-/** 虚拟工作区只保存来源和相对路径。文件属性沿用当前索引，所有操作都不写入原文件。 */
+/** 虚拟工作区用来源和相对路径关联文件。文件属性沿用当前索引，所有操作都不写入原文件。 */
 public final class WorkspaceStore {
     public record Workspace(long id, String name) {}
 
     private static final String MISSING = "工作区已不存在，请重新选择";
-    private static final String STALE = "文件或来源已变更，请刷新后重新选择";
+    static final String STALE = "文件或分类已变更，请刷新后重新选择";
     private final ScanRepository repository;
+    private final FileClassifier classifier;
 
     public WorkspaceStore(ScanRepository repository) {
+        this(repository, null);
+    }
+
+    /** 只在显式配置归类器时启用加入后的自动归类，默认完全离线。 */
+    public WorkspaceStore(ScanRepository repository, FileClassifier classifier) {
         this.repository = repository;
+        this.classifier = classifier;
     }
 
     static void initialize(Statement sql) throws SQLException {
@@ -50,6 +60,7 @@ public final class WorkspaceStore {
                 )
                 """);
         sql.executeUpdate("CREATE INDEX IF NOT EXISTS workspace_source ON workspace_files(source_id)");
+        WorkspaceCatalog.initialize(sql);
     }
 
     public List<Workspace> list() throws SQLException {
@@ -113,7 +124,7 @@ public final class WorkspaceStore {
         return value;
     }
 
-    private static void requireWorkspace(Connection connection, long id) throws SQLException {
+    static void requireWorkspace(Connection connection, long id) throws SQLException {
         try (var sql = connection.prepareStatement("SELECT 1 FROM workspaces WHERE id = ?")) {
             sql.setLong(1, id);
             try (var row = sql.executeQuery()) {
@@ -126,14 +137,19 @@ public final class WorkspaceStore {
     public boolean add(long id, FileMetadata file) throws SQLException, IOException {
         var entry = sourceOf(file);
         if (!isCurrent(entry.getValue(), file)) throw new IOException(STALE);
-        return changeLink(id, file, entry, true);
+        boolean added = changeLink(id, file, entry, true);
+        if (added && classifier != null) {
+            // 归类器在关联提交后运行。推理失败仍保留已加入的文件。
+            new ClassificationService(repository, classifier).classify(id, file);
+        }
+        return added;
     }
 
     public boolean remove(long id, FileMetadata file) throws SQLException {
         return changeLink(id, file, sourceOf(file), false);
     }
 
-    private Map.Entry<Long, ScanSource> sourceOf(FileMetadata file) throws SQLException {
+    Map.Entry<Long, ScanSource> sourceOf(FileMetadata file) throws SQLException {
         var path = file.path();
         if (!path.isAbsolute() || !path.equals(path.normalize())) throw new IllegalArgumentException(STALE);
         return repository.sources().entrySet().stream()
@@ -148,7 +164,7 @@ public final class WorkspaceStore {
             // 磁盘检查和用户点击期间可能换了来源或文件。检查和写关联共用同一事务。
             if (!repository.isIndexed(connection, entry.getKey(), file)) throw new IllegalArgumentException(STALE);
             String sql = add
-                    ? "INSERT INTO workspace_files(workspace_id, source_id, path) VALUES (?, ?, ?) ON CONFLICT DO NOTHING"
+                    ? "INSERT INTO workspace_files(workspace_id, source_id, path,revision) VALUES (?, ?, ?,hex(randomblob(16))) ON CONFLICT DO NOTHING"
                     : "DELETE FROM workspace_files WHERE workspace_id = ? AND source_id = ? AND path = ?";
             try (var statement = connection.prepareStatement(sql)) {
                 statement.setLong(1, id);
@@ -159,19 +175,39 @@ public final class WorkspaceStore {
         });
     }
 
-    private record Member(long sourceId, FileMetadata file) {}
+    private record Member(long sourceId, Item item) {}
+
+    private static Set<Long> tagIds(String text) {
+        if (text == null) return Set.of();
+        var ids = new HashSet<Long>();
+        for (String id : text.split(",")) ids.add(Long.parseLong(id));
+        return Set.copyOf(ids);
+    }
 
     public List<FileMetadata> files(long id) throws SQLException {
+        return items(id, null).stream().map(Item::file).toList();
+    }
+
+    // 加入后归类只查这一条关联，避免每加一份文件就遍历整个工作区。
+    List<Item> items(long id, FileMetadata target) throws SQLException {
         var versions = repository.versions();
         var sources = repository.sources();
+        var entry = target == null ? null : sourceOf(target);
         var members = repository.transaction((connection, unused) -> {
             requireWorkspace(connection, id);
             var result = new ArrayList<Member>();
             try (var sql = connection.prepareStatement("""
-                    SELECT f.* FROM workspace_files w JOIN indexed_files f
+                    SELECT f.*, w.category_id, w.origin, w.revision,
+                        (SELECT group_concat(tag_id) FROM file_tags t WHERE t.workspace_id=w.workspace_id
+                         AND t.source_id=w.source_id AND t.path=w.path) AS tags
+                    FROM workspace_files w JOIN indexed_files f
                     ON f.source_id = w.source_id AND f.path = w.path WHERE w.workspace_id = ?
-                    """)) {
+                    """ + (entry == null ? "" : " AND w.source_id=? AND w.path=?"))) {
                 sql.setLong(1, id);
+                if (entry != null) {
+                    sql.setLong(2, entry.getKey());
+                    sql.setString(3, entry.getValue().root().relativize(target.path()).toString());
+                }
                 try (var rows = sql.executeQuery()) {
                     while (rows.next()) {
                         long sourceId = rows.getLong("source_id");
@@ -181,23 +217,26 @@ public final class WorkspaceStore {
                         if (AccessPolicy.forFile(source, path) == AccessLevel.NONE) continue;
                         var file = FileMetadata.of(path, rows.getLong("size_bytes"),
                                 Instant.parse(rows.getString("created_at")), Instant.parse(rows.getString("modified_at")));
-                        result.add(new Member(sourceId, file));
+                        result.add(new Member(sourceId, new Item(id, file, rows.getLong("category_id"),
+                                Origin.valueOf(rows.getString("origin")), tagIds(rows.getString("tags")),
+                                rows.getString("revision"))));
                     }
                 }
             }
             return result;
         });
         // 磁盘复查不占用数据库事务。离线、链接和过期文件暂时隐藏，之后再核对授权版本。
-        members.removeIf(member -> !isCurrent(sources.get(member.sourceId()), member.file()));
+        members.removeIf(member -> !isCurrent(sources.get(member.sourceId()), member.item().file()));
         var current = repository.versions();
         return members.stream()
                 .filter(member -> versions.get(member.sourceId()).equals(current.get(member.sourceId())))
-                .map(Member::file)
-                .sorted(Comparator.comparing(FileMetadata::lastModifiedTime).reversed().thenComparing(FileMetadata::path))
+                .map(Member::item)
+                .sorted(Comparator.comparing(Item::file,
+                        Comparator.comparing(FileMetadata::lastModifiedTime).reversed().thenComparing(FileMetadata::path)))
                 .toList();
     }
 
-    private static boolean isCurrent(ScanSource source, FileMetadata file) {
+    static boolean isCurrent(ScanSource source, FileMetadata file) {
         if (Thread.currentThread().isInterrupted()) throw new CancellationException("操作已取消");
         try {
             return file.equals(FileMetadataReader.read(source, file.path()));
@@ -206,14 +245,19 @@ public final class WorkspaceStore {
         }
     }
 
-    record Link(long workspaceId, String path) {}
+    record Link(long workspaceId, String path, long categoryId, String origin, Set<Long> tags) {}
 
     static List<Link> links(Connection connection, long sourceId) throws SQLException {
         var links = new ArrayList<Link>();
-        try (var sql = connection.prepareStatement("SELECT workspace_id, path FROM workspace_files WHERE source_id = ?")) {
+        try (var sql = connection.prepareStatement("""
+                SELECT workspace_id,path,category_id,origin,
+                    (SELECT group_concat(tag_id) FROM file_tags t WHERE t.workspace_id=w.workspace_id
+                    AND t.source_id=w.source_id AND t.path=w.path) FROM workspace_files w WHERE source_id=?
+                """)) {
             sql.setLong(1, sourceId);
             try (var rows = sql.executeQuery()) {
-                while (rows.next()) links.add(new Link(rows.getLong(1), rows.getString(2)));
+                while (rows.next()) links.add(new Link(rows.getLong(1), rows.getString(2), rows.getLong(3),
+                        rows.getString(4), tagIds(rows.getString(5))));
             }
         }
         return links;
@@ -222,7 +266,10 @@ public final class WorkspaceStore {
     static void restore(Connection connection, long id, ScanSource source, List<Link> links) throws SQLException {
         if (links.isEmpty()) return;
         try (var sql = connection.prepareStatement(
-                "INSERT INTO workspace_files(workspace_id, source_id, path) VALUES (?, ?, ?)")) {
+                """
+                INSERT INTO workspace_files(workspace_id, source_id, path, category_id, origin, revision)
+                VALUES (?,?,?,NULLIF(?,0),?,hex(randomblob(16)))
+                """)) {
             for (var link : links) {
                 // 暂停时没有可见记录。恢复时按新规则只保留仍获授权的路径。
                 if (source.level() != AccessLevel.NONE
@@ -230,9 +277,11 @@ public final class WorkspaceStore {
                 sql.setLong(1, link.workspaceId());
                 sql.setLong(2, id);
                 sql.setString(3, link.path());
-                sql.addBatch();
+                sql.setLong(4, link.categoryId());
+                sql.setString(5, link.origin());
+                sql.executeUpdate();
+                WorkspaceCatalog.writeTags(connection, link.workspaceId(), id, link.path(), link.tags());
             }
-            sql.executeBatch();
         }
     }
 
