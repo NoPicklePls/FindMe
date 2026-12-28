@@ -173,8 +173,19 @@ public final class SearchService {
 
     private List<FileMatch> matchingFiles(String query, String requiredName, SearchFilter filter, boolean includeNames)
             throws IOException, SQLException {
+        return matchingFiles(query, requiredName, filter, includeNames, List.of());
+    }
+
+    /** 一次 Lucene 查询取任意线索命中的段落，沿用正文授权和版本复核。 */
+    public List<FileMatch> anyContent(List<String> terms, SearchFilter filter) throws IOException, SQLException {
+        if (terms.isEmpty()) return List.of();
+        return matchingFiles(String.join(" ", terms), "", filter, false, terms);
+    }
+
+    private List<FileMatch> matchingFiles(String query, String requiredName, SearchFilter filter, boolean includeNames,
+                                         List<String> alternatives) throws IOException, SQLException {
         checkCancelled();
-        if (query.codePointCount(0, query.length()) > 256) {
+        if (query.codePointCount(0, query.length()) > (alternatives.isEmpty() ? 256 : 512)) {
             throw new IllegalArgumentException("正文查询最多 256 个字符");
         }
         var terms = Keywords.split(query);
@@ -182,7 +193,7 @@ public final class SearchService {
             return includeNames ? byName(query, filter).stream().map(file -> new FileMatch(file, List.of())).toList()
                     : List.of();
         }
-        var body = ParagraphIndex.query(terms);
+        var body = alternatives.isEmpty() ? ParagraphIndex.query(terms) : ParagraphIndex.any(alternatives);
         var required = nameFilter(requiredName);
         var matchesName = nameFilter(query);
         var versions = repository.versions();

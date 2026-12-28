@@ -34,7 +34,7 @@ import javafx.util.Duration;
 
 import java.io.File;
 
-/** 首页输入交给确认面板，普通的文件查找入口始终在本地运行。 */
+/** 首页提交直接进入智能搜索，普通的文件查找入口始终在本地运行。 */
 final class HomePage extends StackPane {
     private final TextField prompt = new TextField();
     private final Label notice = new Label();
@@ -97,7 +97,7 @@ final class HomePage extends StackPane {
         backgroundMenu();
         var settings = new Button("AI 设置", Icon.line(Icon.FILTER, 16));
         settings.setId("ai-settings");
-        settings.setOnAction(e -> cloud.settings(""));
+        settings.setOnAction(e -> cloud.settings());
         settings.opacityProperty().bind(center.opacityProperty());
         setAlignment(settings, Pos.BOTTOM_LEFT);
         setMargin(settings, new Insets(0, 0, 21, 23));
@@ -143,7 +143,7 @@ final class HomePage extends StackPane {
         send.disableProperty().bind(prompt.textProperty().map(String::isBlank));
         send.setOnAction(event -> {
             fromWorkspace = false;
-            cloud.confirm(prompt.getText().strip());
+            cloud.submit(prompt.getText().strip());
         });
         prompt.setOnAction(event -> send.fire());
         var bar = new HBox(12, Icon.line(Icon.MESSAGE, 21), prompt, send);

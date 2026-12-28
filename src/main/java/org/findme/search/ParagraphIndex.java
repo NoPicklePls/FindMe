@@ -142,6 +142,12 @@ final class ParagraphIndex {
         }
     }
 
+    static Query any(List<String> terms) {
+        var any = new BooleanQuery.Builder();
+        for (String term : terms) any.add(query(List.of(term)), BooleanClause.Occur.SHOULD);
+        return any.build();
+    }
+
     static Query query(List<String> terms) {
         var all = new BooleanQuery.Builder();
         for (String term : terms) {

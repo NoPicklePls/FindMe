@@ -86,8 +86,8 @@ final class ResultCell extends ListCell<Result> {
             if (getItem() != null && getItem().file().extension().equals(extension)) image.setImage(icon);
         });
         title.setText(file.fileName());
-        folder.setText(row.folder());
-        path.setText(file.path().toString());
+        folder.setText(row.reason().isEmpty() ? row.folder() : row.reason());
+        path.setText(file.path() + (row.reason().isEmpty() ? "" : "\n" + row.reason()));
         setTooltip(path);
         var modified = file.lastModifiedTime().atZone(ZoneId.systemDefault());
         time.setText(modified.format(modified.toLocalDate().equals(LocalDate.now()) ? TIME : DATE));

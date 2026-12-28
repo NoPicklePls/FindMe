@@ -58,11 +58,10 @@ public final class FindMeDesktop extends Application {
         scene.getStylesheets().add(getClass().getResource("findme.css").toExternalForm());
         scene.getStylesheets().add(getClass().getResource("sources.css").toExternalForm());
         scene.getStylesheets().add(getClass().getResource("cloud.css").toExternalForm());
-        cloud = new CloudPanel(modelFactory, proposal -> {
+        cloud = new CloudPanel(modelFactory, text -> {
+            if (switching) return;
             openSearch(false);
-            if (search == null) return;
-            if (proposal == null) search.ordinarySearch();
-            else search.apply(proposal);
+            search.smartSearch(text);
         }, () -> home.focusInput());
         home = new HomePage(frame, () -> openSearch(false), () -> openSearch(true), cloud);
         home.disableProperty().bind(cloud.visibleProperty());
@@ -83,12 +82,13 @@ public final class FindMeDesktop extends Application {
     private void openSearch(boolean workspace) {
         if (switching) return;
         if (search == null) {
-            search = new SearchPage(frame, () -> switchPage(false), sources, closeBehavior, classifier);
+            search = new SearchPage(frame, () -> switchPage(false), sources, closeBehavior, classifier, cloud);
             frame.getChildren().add(1, search);
             // 首次创建控件和排版的耗时不计入动画进度。
             frame.applyCss();
             frame.layout();
         }
+        search.ordinarySearch();
         search.enter(workspace);
         switchPage(true);
     }
@@ -100,6 +100,7 @@ public final class FindMeDesktop extends Application {
         search.setVisible(true);
         home.setMouseTransparent(true);
         search.setMouseTransparent(true);
+        if (!entering) search.cancelCloud();
         if (entering) search.focusInput();
         else home.focusInput();
 

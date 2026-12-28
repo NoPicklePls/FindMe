@@ -8,6 +8,8 @@ import org.findme.workspace.FileClassifier;
 
 import java.io.IOException;
 import java.util.Locale;
+import java.util.List;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -15,7 +17,16 @@ import java.util.concurrent.CancellationException;
 
 /** 一次启用对应一个会话。切换模型或关闭授权后丢弃旧会话返回的结果。 */
 public final class CloudAssistant implements FileClassifier {
-    public record SearchProposal(String fileName, String content, String extension, int modifiedWithinDays) {}
+    public record SearchProposal(String fileName, String content, String extension, int modifiedWithinDays,
+                                 String topic, List<String> related, String purpose, List<String> purposeTerms) {
+        public SearchProposal {
+            related = List.copyOf(related);
+            purposeTerms = List.copyOf(purposeTerms);
+        }
+        public SearchProposal(String name, String content, String extension, int days) {
+            this(name, content, extension, days, "", List.of(), "", List.of());
+        }
+    }
     private record Session(CloudModel model, boolean allowClassification) {}
     private volatile Session session;
 
@@ -29,7 +40,7 @@ public final class CloudAssistant implements FileClassifier {
 
     public void disable() { session = null; }
 
-    /** 仅由主动提交触发。调用方负责展示并确认要发送的文本。 */
+    /** 设置中授权后，仅由主动提交触发。 */
     public Optional<SearchProposal> suggestSearch(String confirmedText) throws IOException, InterruptedException {
         var current = session;
         if (current == null) throw new IllegalStateException("尚未启用云端搜索");
@@ -39,16 +50,34 @@ public final class CloudAssistant implements FileClassifier {
         var result = request(current, CloudModel.Task.SEARCH, Map.of("query", confirmedText));
         String action = text(result, "action");
         if (action.equals("UNSUPPORTED") && result.size() == 1) return Optional.empty();
-        if (!action.equals("SEARCH") || result.size() != 5) throw invalid();
+        if (!action.equals("SEARCH") || (result.size() != 5 && result.size() != 9)) throw invalid();
+        String topic = result.size() == 9 ? text(result, "topic") : "";
+        String purpose = result.size() == 9 ? text(result, "purpose") : "";
+        var related = result.size() == 9 ? terms(result, "related", 8) : List.<String>of();
+        var purposes = result.size() == 9 ? terms(result, "purposeTerms", 4) : List.<String>of();
         String name = text(result, "fileName");
         String content = text(result, "content");
         String extension = text(result, "extension").toLowerCase(Locale.ROOT);
         if (!extension.matches("[\\p{L}\\p{N}_+-]{0,32}")) throw invalid();
         long days = number(result, "modifiedWithinDays");
-        if (days > 36500 || (name.isEmpty() && content.isEmpty() && extension.isEmpty() && days == 0)) {
+        if (days > 36500 || topic.length() > 64 || purpose.length() > 40 ||
+                (name.isEmpty() && content.isEmpty() && extension.isEmpty() && days == 0 && topic.isEmpty() && purpose.isEmpty())) {
             throw invalid();
         }
-        return Optional.of(new SearchProposal(name, content, extension, (int) days));
+        return Optional.of(new SearchProposal(name, content, extension, (int) days, topic,
+                topic.isEmpty() ? List.of() : related, purpose, purpose.isEmpty() ? List.of() : purposes));
+    }
+
+    private static List<String> terms(JsonNode node, String key, int max) throws IOException {
+        var terms = node.path(key);
+        if (!terms.isArray() || terms.size() > max) throw invalid();
+        var unique = new LinkedHashSet<String>();
+        for (var term : terms) {
+            if (!term.isTextual() || term.textValue().isBlank() || term.textValue().length() > 24
+                    || term.textValue().codePoints().anyMatch(Character::isISOControl)) throw invalid();
+            unique.add(term.textValue().strip());
+        }
+        return List.copyOf(unique);
     }
 
     /** 白名单逐项构造请求。以后本地 Input 增加字段也不会自动发送。 */

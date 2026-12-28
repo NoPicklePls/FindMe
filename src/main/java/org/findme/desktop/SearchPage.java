@@ -14,8 +14,6 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.util.Duration;
-import org.findme.ai.CloudAssistant.SearchProposal;
-import org.findme.search.SearchFilter;
 import org.findme.storage.ScanRepository;
 import org.findme.workspace.FileClassifier;
 import org.slf4j.Logger;
@@ -36,7 +34,7 @@ final class SearchPage extends StackPane implements AutoCloseable {
     private final VBox content = new VBox();
     private final ComboBox<String> scope = new ComboBox<>();
     private final SearchFilters filters = new SearchFilters();
-    private final CombinedSearch combined = new CombinedSearch(this::schedule, this::ordinarySearch);
+    private final SmartControls smart;
     private final ResultActions actions = new ResultActions(this::repository);
     private final SearchResults results = new SearchResults(actions, this::focusInput);
     private final PauseTransition delay = new PauseTransition(Duration.millis(200));
@@ -52,7 +50,16 @@ final class SearchPage extends StackPane implements AutoCloseable {
     private Set<Long> active = Set.of();
 
     SearchPage(WindowFrame frame, Runnable back, SourceController sources, CloseBehavior closeBehavior,
-               FileClassifier classifier) {
+               FileClassifier classifier, CloudPanel cloud) {
+        smart = new SmartControls(cloud, proposal -> {
+            if (proposal != null) {
+                syncing = true;
+                filters.clearSuggested();
+                filters.apply(proposal.extension(), proposal.modifiedWithinDays());
+                syncing = false;
+            }
+            search();
+        });
         getStyleClass().add("search-page");
         getStylesheets().add(getClass().getResource("file-actions.css").toExternalForm());
         var home = Icon.button("返回 FindMe 首页", "M15 5l-7 7 7 7");
@@ -60,17 +67,16 @@ final class SearchPage extends StackPane implements AutoCloseable {
         home.getStyleClass().add("brand");
         home.setOnAction(event -> back.run());
         var bar = searchBar();
-        bar.visibleProperty().bind(combined.visibleProperty().not());
-        bar.managedProperty().bind(bar.visibleProperty());
-        var slot = new StackPane(bar, combined);
-        slot.maxWidthProperty().bind(bar.maxWidthProperty());
-        var header = frame.header(home, slot);
+        var header = frame.header(home, bar);
         header.setMinHeight(USE_PREF_SIZE);
         results.setMinHeight(0);
-        content.getChildren().addAll(header, results);
+        content.getChildren().addAll(header, smart, results);
         getChildren().add(content);
         VBox.setVgrow(results, Priority.ALWAYS);
-        filters.attach(this, slot, this::schedule);
+        filters.attach(this, bar, () -> {
+            if (!syncing) smart.filterEdited();
+            schedule();
+        });
         this.sources = sources;
         manager = new SourceManager(sources, closeBehavior, this::setDemo, this::focusInput);
         organize = new OrganizePanel(worker, actions, this::focusInput, classifier);
@@ -89,9 +95,24 @@ final class SearchPage extends StackPane implements AutoCloseable {
         });
 
         delay.setOnFinished(event -> search());
-        query.textProperty().addListener((o, old, value) -> schedule());
+        query.textProperty().addListener((o, old, value) -> {
+            if (smart.toggle.isSelected() && !syncing) {
+                smart.edit();
+                filters.clearSuggested();
+            }
+            schedule();
+        });
+        smart.toggle.setOnAction(e -> {
+            smart.edit();
+            filters.clearSuggested();
+            search();
+            query.requestFocus();
+        });
         scope.valueProperty().addListener((o, old, value) -> schedule());
-        query.setOnAction(event -> search());
+        query.setOnAction(event -> {
+            if (smart.toggle.isSelected()) smart.submit(query.getText().strip());
+            else search();
+        });
         query.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
             if (event.getCode() == KeyCode.DOWN && !event.isShortcutDown() && !event.isAltDown()) {
                 if (delay.getStatus() == javafx.animation.Animation.Status.RUNNING) search();
@@ -105,24 +126,32 @@ final class SearchPage extends StackPane implements AutoCloseable {
 
     void focusInput() {
         if (workspace.isVisible()) { workspace.focusInput(); return; }
-        if (combined.isVisible()) { combined.focusInput(); return; }
         query.requestFocus();
         query.selectAll();
     }
 
-    void apply(SearchProposal proposal) {
+    void smartSearch(String text) {
         syncing = true;
-        combined.fill(proposal);
+        filters.locations(locations(), true);
+        scope.setValue("全部");
+        smart.toggle.setSelected(true);
+        query.setText(text);
         syncing = false;
-        search();
+        smart.submit(text);
         focusInput();
     }
 
+    void cancelCloud() { smart.cancel(); }
+
     void ordinarySearch() {
-        if (!combined.isVisible()) return;
-        combined.setVisible(false);
+        if (!smart.toggle.isSelected()) return;
+        smart.toggle.setSelected(false);
+        smart.edit();
+        syncing = true;
+        query.clear();
+        filters.locations(locations(), true);
+        syncing = false;
         search();
-        focusInput();
     }
 
     void enter(boolean manage) {
@@ -136,6 +165,7 @@ final class SearchPage extends StackPane implements AutoCloseable {
     }
 
     private void showWorkspace(long id) {
+        smart.cancel();
         content.setVisible(false);
         workspace.open(id, demo);
     }
@@ -158,9 +188,9 @@ final class SearchPage extends StackPane implements AutoCloseable {
         if (enabled == demo) return;
         demo = enabled;
         syncing = true;
-        query.setText(demo ? "线程池" : "");
+        if (!smart.toggle.isSelected()) query.setText(demo ? "线程池" : "");
         scope.setValue(demo ? "正文" : "全部");
-        filters.locations(locations(), true);
+        filters.locations(locations(), !smart.toggle.isSelected());
         syncing = false;
         progress();
         search();
@@ -212,11 +242,14 @@ final class SearchPage extends StackPane implements AutoCloseable {
             query.clear();
             query.requestFocus();
         });
+        scope.visibleProperty().bind(smart.toggle.selectedProperty().not());
+        scope.managedProperty().bind(scope.visibleProperty());
+        query.setMinWidth(0);
         scope.setAccessibleText("搜索范围");
         scope.getStyleClass().add("scope");
         scope.getItems().addAll("正文", "文件名", "全部");
         scope.setValue("全部");
-        var bar = new HBox(7, Icon.line(Icon.SEARCH, 18), query, clear, scope, filters.button());
+        var bar = new HBox(7, Icon.line(Icon.SEARCH, 18), query, clear, scope, smart.toggle, filters.button());
         bar.setAlignment(Pos.CENTER_LEFT);
         bar.getStyleClass().add("search-bar");
         bar.maxWidthProperty().bind(Bindings.min(720, widthProperty().multiply(0.56)));
@@ -245,35 +278,35 @@ final class SearchPage extends StackPane implements AutoCloseable {
             return;
         }
         boolean sample = demo;
-        boolean advanced = combined.isVisible();
-        String text = advanced ? combined.text() : query.getText();
-        String requiredName = advanced ? combined.requiredName() : "";
-        var mode = advanced ? (combined.hasBody() ? LibrarySearch.Scope.CONTENT : LibrarySearch.Scope.NAME)
-                : switch (scope.getValue()) {
+        var plan = smart.plan();
+        String text = query.getText();
+        var mode = smart.toggle.isSelected() ? LibrarySearch.Scope.ALL : switch (scope.getValue()) {
             case "正文" -> LibrarySearch.Scope.CONTENT;
             case "文件名" -> LibrarySearch.Scope.NAME;
             default -> LibrarySearch.Scope.ALL;
         };
-        if (mode != LibrarySearch.Scope.NAME && text.codePointCount(0, text.length()) > 256) {
+        if (plan == null && mode != LibrarySearch.Scope.NAME && text.codePointCount(0, text.length()) > 256) {
             results.message("正文查询最多输入 256 个字符");
             return;
         }
-        SearchFilter filter;
-        try {
-            filter = advanced ? combined.filter() : filters.filter();
-        } catch (IllegalArgumentException e) {
-            results.message(e.getMessage());
-            return;
-        }
-        String location = advanced ? "" : filters.location();
+        var filter = filters.filter();
+        String location = filters.location();
+        var online = active;
+        results.ranked(plan != null);
         if (!preserve) results.message(sample ? "正在查询样例库…" : "正在查找…");
         worker.execute(() -> {
             if (request != revision) return;
             try {
                 if (sample && examples == null) examples = DemoLibrary.open();
-                var rows = sample ? examples.search(text, mode, filter, location, requiredName)
-                        : LibrarySearch.personal(sources.library(), text, mode, filter, location, requiredName,
-                                () -> request != revision);
+                List<LibrarySearch.Result> rows;
+                if (plan != null) {
+                    var repo = sample ? examples.repository() : sources.library().repository();
+                    rows = SmartSearch.find(repo, sample ? examples.root() : null, online, location, filter,
+                            plan, () -> request != revision);
+                } else {
+                    rows = sample ? examples.search(text, mode, filter, location)
+                            : LibrarySearch.personal(sources.library(), text, mode, filter, location, () -> request != revision);
+                }
                 Platform.runLater(() -> {
                     // 快速连续输入时，不让较早提交的结果覆盖当前查询。
                     if (revision != request) return;
@@ -301,6 +334,7 @@ final class SearchPage extends StackPane implements AutoCloseable {
     public void close() {
         delay.stop();
         revision++;
+        smart.close();
         organize.close();
         workspace.close();
         results.close();

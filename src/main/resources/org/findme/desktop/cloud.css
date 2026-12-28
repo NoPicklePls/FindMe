@@ -4,17 +4,18 @@
 }
 #ai-settings:hover { -fx-background-color: rgba(255,255,255,.92); }
 .cloud-card { -fx-padding: 26; }
-.cloud-card .text-field, .cloud-card .combo-box, .cloud-card .text-area,
-.combined .text-field {
+.cloud-card .text-field, .cloud-card .combo-box {
     -fx-background-color: #f2f5f9; -fx-background-radius: 13;
     -fx-border-color: #e7edf5; -fx-border-radius: 13; -fx-font-size: 14px;
 }
-.cloud-card .text-field, .combined .text-field { -fx-padding: 9 13; }
+.cloud-card .text-field { -fx-padding: 9 13; }
 .cloud-card .combo-box { -fx-padding: 5 2; }
-.cloud-card .text-area { -fx-padding: 9; -fx-text-fill: #1e3853; }
-.cloud-card .text-area .content { -fx-background-color: transparent; }
-.cloud-card .text-field:focused, .combined .text-field:focused { -fx-border-color: #9dbff1; }
+.cloud-card .text-field:focused { -fx-border-color: #9dbff1; }
 .cloud-card .check-box { -fx-padding: 7 0 0 0; -fx-font-size: 14px; }
 #ai-status { -fx-text-fill: #386194; -fx-font-size: 13px; }
-.combined .text-field { -fx-padding: 6 11; -fx-background-radius: 16; -fx-border-radius: 16; }
-.combined .label { -fx-text-fill: #425976; -fx-font-size: 13px; }
+#smart-mode { -fx-background-color: transparent; -fx-text-fill: #405879; -fx-padding: 6 10; -fx-background-radius: 16; }
+#smart-mode:hover { -fx-background-color: #e7edf7; }
+#smart-mode:selected { -fx-background-color: #2268cf; -fx-text-fill: white; }
+.smart-strip { -fx-padding: 0 26 12 28; }
+.smart-strip .button { -fx-padding: 5 10; -fx-text-fill: #245a98; -fx-background-color: #ecf3fd; -fx-font-size: 12px; }
+.smart-strip .button:hover { -fx-background-color: #dae9fa; }

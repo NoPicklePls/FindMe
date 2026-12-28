@@ -176,6 +176,15 @@ final class SearchResults extends HBox implements AutoCloseable {
         details(null);
     }
 
+    void ranked(boolean smart) {
+        if (order.isVisible() == !smart) return;
+        order.setVisible(!smart);
+        order.setManaged(!smart);
+        newestFirst = true;
+        order.setText("最新修改");
+        order.setGraphic(Icon.line(Icon.DOWN, 15));
+    }
+
     void show(List<Result> rows) {
         files.setPlaceholder(label("没有匹配的文件", "secondary"));
         this.rows = rows;
@@ -239,6 +248,11 @@ final class SearchResults extends HBox implements AutoCloseable {
         var location = label(row.folder(), "secondary");
         location.setTooltip(new Tooltip(file.path().toString()));
         var heading = new VBox(4, label(file.fileName(), "file-title"), location);
+        if (!row.reason().isEmpty()) {
+            var why = label(row.reason(), "source-link");
+            why.setTooltip(new Tooltip(row.reason()));
+            heading.getChildren().add(why);
+        }
         heading.setMinWidth(0);
         HBox.setHgrow(heading, Priority.ALWAYS);
         var hits = row.hits();

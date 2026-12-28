@@ -16,11 +16,12 @@ import java.util.concurrent.*;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 
-/** 会话级配置。只有测试按钮和确认发送按钮能发起模型请求。 */
+/** 会话级配置。开启云端搜索后，一次提交只发送查询文字。 */
 final class CloudPanel extends StackPane implements AutoCloseable {
     private final CloudAssistant assistant = new CloudAssistant();
     private final BiFunction<String, String, CloudModel> factory;
-    private final Consumer<SearchProposal> search;
+    private final Consumer<String> search;
+    private boolean authorized;
     private final Runnable focusHome;
     private final ExecutorService worker = Executors.newSingleThreadExecutor(Thread.ofPlatform()
             .daemon().name("findme-cloud").factory());
@@ -31,7 +32,7 @@ final class CloudPanel extends StackPane implements AutoCloseable {
     private Future<?> pending;
     private long generation;
 
-    CloudPanel(BiFunction<String, String, CloudModel> factory, Consumer<SearchProposal> search, Runnable focusHome) {
+    CloudPanel(BiFunction<String, String, CloudModel> factory, Consumer<String> search, Runnable focusHome) {
         this.factory = factory;
         this.search = search;
         this.focusHome = focusHome;
@@ -46,7 +47,7 @@ final class CloudPanel extends StackPane implements AutoCloseable {
         status.setMinHeight(20);
     }
 
-    void settings(String query) {
+    void settings() {
         var model = new ComboBox<String>();
         model.setId("ai-model");
         model.setAccessibleText("DeepSeek 模型");
@@ -57,28 +58,33 @@ final class CloudPanel extends StackPane implements AutoCloseable {
         key.setId("ai-key");
         key.setAccessibleText("DeepSeek API Key");
         key.setPromptText(saved == null ? "输入 DeepSeek API Key" : "已配置 · 留空沿用当前模型的密钥");
+        var allow = new CheckBox("启用云端智能搜索");
+        allow.setId("ai-enabled");
+        allow.setSelected(authorized);
+        var info = label("首页或智能模式下提交即发送查询文字。输入时不发送，不附带文件和搜索结果。", "source-muted");
         var consent = new CheckBox("允许自动分类使用文件属性");
         consent.setId("ai-metadata");
         consent.setSelected(metadata);
         var privacy = label("包括文件名、扩展名、大小、修改时间和候选分类。"
                 + "本版仅保存授权选择，尚不会自动发送文件属性。", "source-muted");
         var test = button("测试连接", "source-link");
-        var save = button(query.isEmpty() ? "保存设置" : "保存并继续", "source-primary");
+        var save = button("保存设置", "source-primary");
         var cancel = button("取消", "source-link");
         cancel.setOnAction(e -> dismiss());
         var disable = button("关闭 AI", "source-link");
         disable.setOnAction(e -> {
             assistant.disable();
             saved = null;
+            authorized = false;
             metadata = false;
             key.clear();
             dismiss();
         });
         disable.setVisible(saved != null);
         disable.managedProperty().bind(disable.visibleProperty());
-        var form = new VBox(10, label("DeepSeek  ·  模型", "source-name"), model, key,
+        var form = new VBox(7, label("DeepSeek  ·  模型", "source-name"), model, key,
                 label("密钥和授权仅在本次运行有效，完全退出后清除。", "source-muted"),
-                consent, privacy);
+                allow, info, consent, privacy);
         Runnable clear = () -> status.setText("测试只发送固定示例，可能产生 API 费用。");
         model.setOnAction(e -> clear.run());
         key.textProperty().addListener((o, old, value) -> clear.run());
@@ -97,15 +103,13 @@ final class CloudPanel extends StackPane implements AutoCloseable {
             modelName = model.getValue();
             saved = candidate;
             metadata = consent.isSelected();
-            assistant.enable(saved, metadata);
+            authorized = allow.isSelected();
+            if (authorized) assistant.enable(saved, metadata);
+            else assistant.disable();
             key.clear();
-            if (query.isEmpty()) dismiss();
-            else confirm(query);
+            dismiss();
         });
-        var title = query.isEmpty() || saved != null ? "AI 设置" : "先配置云端搜索";
-        var actions = row(test, disable, spacer(), cancel, save);
-        if (!query.isEmpty()) actions.getChildren().add(0, manual());
-        present(title, form, actions);
+        present("AI 设置", form, row(test, disable, spacer(), cancel, save));
         clear.run();
         key.requestFocus();
     }
@@ -124,40 +128,12 @@ final class CloudPanel extends StackPane implements AutoCloseable {
         }
     }
 
-    void confirm(String query) {
-        if (saved == null) { settings(query); return; }
-        var preview = new TextArea(query);
-        preview.setEditable(false);
-        preview.setWrapText(true);
-        preview.setPrefRowCount(4);
-        preview.setAccessibleText("待发送的搜索需求");
-        var submit = button("确认发送", "source-primary");
-        var cancel = button("取消", "source-link");
-        cancel.setOnAction(e -> dismiss());
-        var settings = button("AI 设置", "source-link");
-        settings.setOnAction(e -> settings(query));
-        var body = new VBox(10, label("DeepSeek  ·  " + modelName, "source-name"), preview,
-                label("仅发送上方文字，请检查是否含敏感信息。文件内容和检索结果留在本机。", "source-muted"));
-        submit.setOnAction(e -> run(() -> assistant.suggestSearch(query), response -> {
-            if (response.isEmpty()) {
-                status.setText("暂时只能查找文件，请换个说法或直接使用本地搜索。");
-                return;
-            }
-            dismiss();
-            search.accept(response.get());
-        }, submit, settings));
-        present("确认云端搜索", body, row(manual(), settings, spacer(), cancel, submit));
-        if (query.length() > 1000) {
-            status.setText("搜索需求请控制在 1000 个字符以内");
-            submit.setDisable(true);
-        }
-        cancel.requestFocus();
-    }
+    void submit(String text) { search.accept(text); }
 
-    private Button manual() {
-        var manual = button("本地查找", "source-link");
-        manual.setOnAction(e -> { dismiss(); search.accept(null); });
-        return manual;
+    boolean enabled() { return authorized; }
+
+    Optional<SearchProposal> suggest(String text) throws IOException, InterruptedException {
+        return assistant.suggestSearch(text);
     }
 
     private void run(Callable<Optional<SearchProposal>> operation, Consumer<Optional<SearchProposal>> accept,

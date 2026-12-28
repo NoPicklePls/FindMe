@@ -23,6 +23,7 @@ final class SearchFilters {
     private final ComboBox<String> modified = options("不限", "今天", "近 7 天", "近 14 天");
     private final ComboBox<String> size = options("不限", "小于 1 MB", "1 MB 及以上");
     private final Button trigger = new Button("筛选", Icon.line(Icon.FILTER, 17));
+    private boolean suggestedType, suggestedDays;
 
     Button button() {
         return trigger;
@@ -56,6 +57,8 @@ final class SearchFilters {
                 row("修改时间", modified), row("文件大小", size), reset);
         for (var box : options) {
             box.valueProperty().addListener((o, old, value) -> {
+                if (box == type) suggestedType = false;
+                if (box == modified) suggestedDays = false;
                 long count = options.stream().filter(option -> index(option) > 0).count();
                 trigger.setText(count == 0 ? "筛选" : "筛选 " + count);
                 trigger.pseudoClassStateChanged(PseudoClass.getPseudoClass("active"), count > 0);
@@ -68,12 +71,32 @@ final class SearchFilters {
         return index(folder) <= 0 ? "" : folder.getValue();
     }
 
+    void clearSuggested() {
+        if (suggestedType) type.getSelectionModel().selectFirst();
+        if (suggestedDays) modified.getSelectionModel().selectFirst();
+    }
+
+    void apply(String extension, int days) {
+        if (!extension.isEmpty()) {
+            String label = extension.toUpperCase(java.util.Locale.ROOT);
+            if (!type.getItems().contains(label)) type.getItems().add(label);
+            type.getSelectionModel().select(label);
+            suggestedType = true;
+        }
+        if (days > 0) {
+            String label = days == 1 ? "今天" : "近 " + days + " 天";
+            if (!modified.getItems().contains(label)) modified.getItems().add(label);
+            modified.getSelectionModel().select(label);
+            suggestedDays = true;
+        }
+    }
+
     SearchFilter filter() {
         int days = switch (index(modified)) {
             case 1 -> 1;
             case 2 -> 7;
             case 3 -> 14;
-            default -> 0;
+            default -> index(modified) > 3 ? Integer.parseInt(modified.getValue().split(" ")[1]) : 0;
         };
         return range(index(type) == 0 ? "" : type.getValue(), days, index(size));
     }

@@ -74,6 +74,35 @@ public final class WorkspaceStore {
         });
     }
 
+    /** 仅为本轮已授权的候选路径取整理信息，不逐区重复访问磁盘。 */
+    public Map<Path, Set<String>> searchLabels(Set<Path> candidates) throws SQLException {
+        var labels = new java.util.HashMap<Path, Set<String>>();
+        if (candidates.isEmpty()) return labels;
+        return repository.transaction((db, unused) -> {
+            try (var sql = db.createStatement(); var rows = sql.executeQuery("""
+                    SELECT s.root, f.path, w.name, c.name, p.name, t.name
+                    FROM workspace_files f JOIN sources s ON s.id=f.source_id
+                    JOIN workspaces w ON w.id=f.workspace_id
+                    LEFT JOIN categories c ON c.id=f.category_id
+                    LEFT JOIN categories p ON p.id=c.parent_id
+                    LEFT JOIN file_tags ft ON ft.workspace_id=f.workspace_id
+                        AND ft.source_id=f.source_id AND ft.path=f.path
+                    LEFT JOIN tags t ON t.id=ft.tag_id
+                    """)) {
+                while (rows.next()) {
+                    var path = Path.of(rows.getString(1)).resolve(rows.getString(2));
+                    if (!candidates.contains(path)) continue;
+                    var values = labels.computeIfAbsent(path, k -> new java.util.TreeSet<>());
+                    for (int i = 3; i <= 6; i++) {
+                        String name = rows.getString(i);
+                        if (name != null) values.add((i == 3 ? "工作区" : i == 6 ? "标签" : "分类") + " · " + name);
+                    }
+                }
+            }
+            return labels;
+        });
+    }
+
     public Workspace create(String name) throws SQLException {
         return repository.transaction((connection, unused) -> {
             String value = checkedName(connection, 0, name);
