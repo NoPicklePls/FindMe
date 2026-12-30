@@ -15,11 +15,15 @@ public record SearchFilter(Set<String> extensions, long minBytes, long maxBytes,
     public static final SearchFilter ALL =
             new SearchFilter(Set.of(), 0, Long.MAX_VALUE, null, null);
 
-    /** 最近 N 个本地日历日，含今天。0 表示不限制时间。 */
+    /** 最近 N 个本地日历日，含今天（左闭右开区间）。0 表示不限制时间，负数抛出异常。 */
     public static SearchFilter recent(String extension, int days, long minBytes, long maxBytes) {
+        if (days < 0) {
+            throw new IllegalArgumentException("最近天数不能为负数");
+        }
         ZoneId zone = ZoneId.systemDefault();
         var today = LocalDate.now(zone);
-        return new SearchFilter(extension.isEmpty() ? Set.of() : Set.of(extension), minBytes, maxBytes,
+        Set<String> types = (extension == null || extension.isEmpty()) ? Set.of() : Set.of(extension);
+        return new SearchFilter(types, minBytes, maxBytes,
                 days == 0 ? null : today.minusDays(days - 1).atStartOfDay(zone).toInstant(),
                 days == 0 ? null : today.plusDays(1).atStartOfDay(zone).toInstant());
     }
