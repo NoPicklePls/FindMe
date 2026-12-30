@@ -31,8 +31,9 @@ final class FileTypeIcons implements AutoCloseable {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Path temporary;
     private final Consumer<Runnable> dispatch;
-    // 只有界面线程访问这两个集合。空值也缓存，避免每次滚动都重试同一类型。
+    // 只有界面线程访问这两个集合。accessOrder=true 构成容量 128 的 LRU 缓存；空值也缓存，避免每次滚动都重试同一类型。
     private final LinkedHashMap<String, Image> cache = new LinkedHashMap<>(16, 0.75f, true);
+    // 合并同一扩展名的并发请求，避免列表快速滚动时重复触发系统图标读取。
     private final Map<String, List<Consumer<Image>>> pending = new HashMap<>();
     private volatile boolean closed;
 
@@ -81,6 +82,7 @@ final class FileTypeIcons implements AutoCloseable {
     }
 
     private Image load(String key) {
+        // 仅在临时目录创建空文件查询系统关联图标，用完立即删除，不接触真实用户文件。
         String suffix = key.isEmpty() ? "" : "." + key;
         try {
             Path sample = Files.createTempFile(temporary, "findme-icon-", suffix);

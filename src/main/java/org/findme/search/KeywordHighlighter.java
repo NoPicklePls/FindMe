@@ -14,6 +14,7 @@ public final class KeywordHighlighter {
 
     /** 按原文顺序分段，相邻或交叠的命中合并。空原文返回空列表。 */
     public static List<Segment> segments(String text, String query) {
+        // 用与原文等长的布尔数组记录命中位置，后续合并相邻与交叠片段。
         boolean[] marked = new boolean[text.length()];
         for (String term : Keywords.split(query)) {
             var matcher = Keywords.literal(term).matcher(text);
@@ -25,6 +26,7 @@ public final class KeywordHighlighter {
             }
         }
 
+        // 连续相同标记合并为一个 Segment，供桌面端 TextFlow 与 CLI HTML 共用。
         var result = new ArrayList<Segment>();
         int start = 0;
         while (start < text.length()) {
