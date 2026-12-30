@@ -73,6 +73,18 @@ class FileActionsTest {
     }
 
     @Test
+    void allowsCommonDocumentsAndExtensionlessFilesWithoutConfirmation() {
+        for (String safe : List.of("课程报告.pdf", "笔记.DOCX", "v1.2.归档.txt", "截图.PNG", "README", ".gitignore")) {
+            var candidate = FileMetadata.of(source.root().resolve(safe), 0, Instant.EPOCH, Instant.EPOCH);
+            assertFalse(FileActions.requiresConfirmation(candidate), safe);
+        }
+        for (String risky : List.of("批处理.BAT", "脚本.Vbs", "注册表.REG", "应用.HTA")) {
+            var candidate = FileMetadata.of(source.root().resolve(risky), 0, Instant.EPOCH, Instant.EPOCH);
+            assertTrue(FileActions.requiresConfirmation(candidate), risky);
+        }
+    }
+
+    @Test
     void rejectsStaleResultsAfterEditingOrMovingTheFile() throws Exception {
         Files.writeString(file.path(), "修改后的文本明显更长");
         var changed = assertThrows(IOException.class, () -> actions.perform(repository, file, Action.OPEN));
