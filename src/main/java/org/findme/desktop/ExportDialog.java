@@ -9,6 +9,7 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import javafx.stage.DirectoryChooser;
 import javafx.util.StringConverter;
+import org.findme.service.WorkspaceData;
 import org.findme.storage.WorkspaceCatalog.Item;
 import org.findme.storage.WorkspaceExporter;
 import org.findme.workspace.ExportPlan;

@@ -7,8 +7,11 @@ import javafx.scene.control.*;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 import javafx.util.Duration;
-import org.findme.desktop.AiPreferences.Options;
+import org.findme.service.AiPreferences.Options;
+import org.findme.service.CloudSession;
+
 import java.util.concurrent.FutureTask;
+
 import static org.findme.desktop.SettingsPanel.*;
 
 /** 常用设置即时保存。授权和编辑密钥分别在下一级页面确认。 */

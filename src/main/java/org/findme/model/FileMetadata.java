@@ -25,3 +25,4 @@ public record FileMetadata(
         return new FileMetadata(path, name, extension, sizeBytes, created, modified);
     }
 }
+

@@ -3,9 +3,10 @@ package org.findme.desktop;
 import javafx.geometry.Pos;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
+import org.findme.service.FilingQueue.*;
+import org.findme.service.FilingQueue;
 import org.findme.storage.*;
 import org.findme.storage.FilingStore.*;
-import org.findme.desktop.FilingQueue.*;
 
 import java.util.*;
 
@@ -96,13 +97,9 @@ final class FilingControls {
         var help = note(queue.enabled() ? "要求随请求发送。生成方案最多使用 60 个文件名，保留手动分类。"
                 : "请在首页设置的「AI 助手」中开启智能整理。");
         var operations = new FlowPane(6,8);
-        var store = new FilingStore(k.repo());
         java.util.function.Consumer<Mode> run = mode -> {
             var next = new Settings(rules.getText(),auto.isSelected(),tags.isSelected());
-            page.save(() -> {
-                store.configure(k.space(),next);
-                if (mode != null && !queue.enqueue(k,mode,null)) throw new IllegalArgumentException("暂时无法加入队列，请稍后重试");
-            },mode == null ? "已保存整理要求" : "已加入整理队列");
+            page.save(() -> queue.configure(k, next, mode), mode == null ? "已保存整理要求" : "已加入整理队列");
         };
         var actions = new LinkedHashMap<String,Mode>();
         actions.put("生成分类方案",Mode.OUTLINE);
@@ -137,11 +134,7 @@ final class FilingControls {
         dialogs.present("确认分类方案",body,"应用方案",() -> {
             String text = paths.getText();
             boolean start = apply.isSelected();
-            page.save(() -> {
-                new FilingStore(k.repo()).applyOutline(k.space(),text);
-                queue.discard(k);
-                if (start) queue.enqueue(k,Mode.PENDING,null);
-            },"分类方案已应用");
+            page.save(() -> queue.applyOutline(k, text, start), "分类方案已应用");
         },false,"放弃方案",() -> { queue.discard(k); status(); page.cancelDialog(); });
     }
 

@@ -19,8 +19,9 @@ import javafx.scene.layout.VBox;
 import javafx.stage.DirectoryChooser;
 import javafx.util.Duration;
 import org.findme.access.AccessLevel;
-import org.findme.desktop.LocalLibrary.Source;
 import org.findme.model.ScanResult;
+import org.findme.service.LocalLibrary.Source;
+import org.findme.service.SourceController;
 
 import java.nio.file.Path;
 import java.time.ZoneId;

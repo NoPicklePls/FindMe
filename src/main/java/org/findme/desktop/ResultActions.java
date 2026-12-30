@@ -19,8 +19,9 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.util.Duration;
-import org.findme.desktop.FileActions.Action;
-import org.findme.desktop.LibrarySearch.Result;
+import org.findme.service.FileActions.Action;
+import org.findme.service.FileActions;
+import org.findme.service.LibrarySearch.Result;
 import org.findme.storage.ScanRepository;
 
 import java.io.IOException;
@@ -138,9 +139,13 @@ final class ResultActions implements AutoCloseable {
     }
 
     HBox toolbar(Result row) {
+        return toolbar(row, () -> {});
+    }
+
+    HBox toolbar(Result row, Runnable opened) {
         var open = new Button("打开文件", Icon.line(OPEN, 16));
         open.getStyleClass().add("file-open");
-        open.setOnAction(e -> execute(row, Action.OPEN));
+        open.setOnAction(e -> execute(row, Action.OPEN, opened));
         var reveal = new Button("打开所在位置", Icon.line(Icon.FOLDER, 16));
         reveal.setOnAction(e -> execute(row, Action.REVEAL));
         var copy = Icon.button("复制文件信息", COPY);
@@ -154,6 +159,10 @@ final class ResultActions implements AutoCloseable {
     }
 
     void execute(Result row, Action action) {
+        execute(row, action, () -> {});
+    }
+
+    private void execute(Result row, Action action, Runnable opened) {
         if (row == null || busy || closed || confirming()) return;
         var repository = current.get();
         if (repository == null) {
@@ -161,8 +170,8 @@ final class ResultActions implements AutoCloseable {
             return;
         }
         if (action == Action.OPEN && FileActions.requiresConfirmation(row.file())) {
-            confirm(row, () -> submit(repository, row, action));
-        } else submit(repository, row, action);
+            confirm(row, () -> submit(repository, row, action, opened));
+        } else submit(repository, row, action, opened);
     }
 
     private void confirm(Result row, Runnable open) {
@@ -207,7 +216,7 @@ final class ResultActions implements AutoCloseable {
         cancel.requestFocus();
     }
 
-    private void submit(ScanRepository repository, Result row, Action action) {
+    private void submit(ScanRepository repository, Result row, Action action, Runnable opened) {
         busy = true;
         notice.setVisible(false);
         worker.execute(() -> {
@@ -215,7 +224,9 @@ final class ResultActions implements AutoCloseable {
                 var value = service.perform(repository, row.file(), action);
                 Platform.runLater(() -> {
                     busy = false;
-                    if (closed || value.isEmpty() || current.get() != repository) return;
+                    if (closed || current.get() != repository) return;
+                    if (action == Action.OPEN) opened.run();
+                    if (value.isEmpty()) return;
                     try {
                         if (clipboard.test(value)) {
                             feedback(action == Action.COPY_NAME ? "已复制文件名" : "已复制完整路径", false);

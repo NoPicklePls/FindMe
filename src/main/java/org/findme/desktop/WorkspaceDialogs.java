@@ -1,24 +1,21 @@
 package org.findme.desktop;
 
-import javafx.collections.FXCollections;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
 import javafx.util.StringConverter;
 import org.findme.model.FileMetadata;
-import org.findme.search.SearchFilter;
+import org.findme.service.LibrarySearch;
+import org.findme.service.WorkspaceData;
 import org.findme.storage.WorkspaceCatalog.Item;
 import org.findme.storage.WorkspaceCatalog.Tag;
 import org.findme.storage.WorkspaceStore.Workspace;
 import org.findme.workspace.FileClassifier.Category;
 
-import java.io.IOException;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.function.Consumer;
-import java.util.stream.Collectors;
 
 import static org.findme.desktop.OrganizePanel.line;
 import static org.findme.desktop.WorkspacePage.button;
@@ -192,7 +189,7 @@ final class WorkspaceDialogs extends StackPane {
         scroll.setMinHeight(36);
         var space = page.data.spaces().stream().filter(s -> s.id() == item.workspaceId()).findFirst().orElseThrow();
         var file = item.file();
-        var tools = page.actions.toolbar(new LibrarySearch.Result(file, "", List.of()));
+        var tools = page.actions.toolbar(new LibrarySearch.Result(file, "", List.of()), () -> page.opened(item));
         var store = page.store;
         tools.getChildren().add(button("移出", "source-link", () ->
                 page.save(() -> store.remove(item.workspaceId(), file), "已移出工作区，原件保留")));
@@ -208,58 +205,26 @@ final class WorkspaceDialogs extends StackPane {
         show(file.fileName(), body, "完成", () -> page.saveFile(item, options.getValue().id(), tags), false);
     }
 
-    void pick() {
-        var search = page.searchService();
-        var store = page.store;
-        long id = page.data.active().id();
-        var existing = page.data.view().items().stream().map(item -> item.file().path()).collect(Collectors.toSet());
-        var field = new TextField();
-        field.setPromptText("按文件名搜索已授权的文件库");
-        var list = new ListView<FileMetadata>();
-        list.setId("ws-choices");
-        list.setPlaceholder(new Label("正在读取文件库…"));
-        list.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
-        list.setPrefHeight(208);
-        list.setMinHeight(80);
-        list.setCellFactory(v -> new ListCell<>() {
-            @Override protected void updateItem(FileMetadata file, boolean empty) {
-                super.updateItem(file, empty);
-                setText(empty ? null : file.fileName() + "    ·    " + file.path().getParent());
-                setTooltip(empty ? null : new Tooltip(file.path().toString()));
-            }
-        });
-        var hint = new Label("按住 Ctrl 可多选。仅添加关联，原件位置不变。");
-        hint.getStyleClass().add("source-muted");
-        var body = new VBox(10, field, list, hint);
-        VBox.setVgrow(list, Priority.ALWAYS);
-        show("添加到「" + page.data.active().name() + "」", body, "加入工作区", () -> {
-            var chosen = List.copyOf(list.getSelectionModel().getSelectedItems());
-            if (chosen.isEmpty()) { error("请先选择文件"); return; }
-            page.saveSpace(() -> {
-                int added = 0;
-                for (var file : chosen) {
-                    try {
-                        if (store.add(id, file)) added++;
-                    } catch (IOException | IllegalArgumentException stale) {
-                        // 其他选项仍可加入，最后报告未加入的数量。
-                    }
-                }
-                if (added != chosen.size()) throw new IOException("已加入 " + added + " 份，另有 "
-                        + (chosen.size() - added) + " 份已存在或失效，请关闭并刷新");
-                return id;
-            }, "已加入 " + chosen.size() + " 份文件");
+    void preview(FileMetadata file, String reason) {
+        var path = new Label(file.path().toString());
+        path.setWrapText(true);
+        path.getStyleClass().add("source-muted");
+        var text = new Label("正在读取预览…");
+        text.getStyleClass().add("ws-excerpt");
+        text.setWrapText(true);
+        text.setMaxHeight(108);
+        text.setMaxWidth(Double.MAX_VALUE);
+        var library = page.repository;
+        page.submit(() -> WorkspaceData.preview(library, file, reason), text::setText);
+        var info = new Label(SearchResults.size(file.sizeBytes()) + "    ·    "
+                + WorkspaceOverview.time(file.lastModifiedTime()) + " 修改");
+        var tools = page.actions.toolbar(new LibrarySearch.Result(file, "", List.of()));
+        var body = new VBox(12, path, info, text, tools);
+        var draft = page.selection();
+        show(file.fileName(), body, draft.selected(file) ? "从已选移除" : "选中并继续", () -> {
+            draft.select(List.of(file), !draft.selected(file));
+            page.cancelDialog();
+            page.selectionChanged();
         }, false);
-        field.requestFocus();
-        page.submit(() -> search.byName("", SearchFilter.ALL).stream()
-                .filter(f -> !existing.contains(f.path())).toList(), rows -> {
-            list.setPlaceholder(new Label("没有可添加的文件，可在文件查找页管理来源"));
-            Runnable filter = () -> {
-                String keyword = field.getText().strip().toLowerCase(Locale.ROOT);
-                list.setItems(FXCollections.observableList(rows.stream()
-                        .filter(f -> f.fileName().toLowerCase(Locale.ROOT).contains(keyword)).toList()));
-            };
-            field.textProperty().addListener((o, old, value) -> filter.run());
-            filter.run();
-        });
     }
 }

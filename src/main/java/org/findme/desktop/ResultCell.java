@@ -10,8 +10,8 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
-import org.findme.desktop.FileActions.Action;
-import org.findme.desktop.LibrarySearch.Result;
+import org.findme.service.FileActions.Action;
+import org.findme.service.LibrarySearch.Result;
 
 import java.time.LocalDate;
 import java.time.ZoneId;

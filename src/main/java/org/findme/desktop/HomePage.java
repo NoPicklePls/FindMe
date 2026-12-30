@@ -28,6 +28,7 @@ import javafx.scene.layout.VBox;
 import javafx.scene.shape.Rectangle;
 import javafx.util.Duration;
 
+import java.util.function.Consumer;
 
 /** 首页提交直接进入智能搜索，普通的文件查找入口始终在本地运行。 */
 final class HomePage extends StackPane {
@@ -43,7 +44,7 @@ final class HomePage extends StackPane {
     final Wallpaper background = new Wallpaper();
     final Button settings = Icon.button("设置", Icon.GEAR);
 
-    HomePage(WindowFrame frame, Runnable openSearch, Runnable openWorkspace, CloudSession cloud) {
+    HomePage(WindowFrame frame, Runnable openSearch, Runnable openWorkspace, Consumer<String> submit) {
         getStyleClass().add("home");
         // 共用一层模糊底图，只在输入框和气泡的轮廓内显示，文字和图标保持清晰。
         var blurred = new Region();
@@ -74,7 +75,7 @@ final class HomePage extends StackPane {
             notice.setVisible(false);
             openWorkspace.run();
         });
-        center.getChildren().addAll(taskBar(cloud), dock);
+        center.getChildren().addAll(taskBar(submit), dock);
         frost.opacityProperty().bind(center.opacityProperty());
         center.setMaxHeight(USE_PREF_SIZE);
         center.maxWidthProperty().bind(Bindings.min(566, Bindings.max(400, widthProperty().multiply(0.51))));
@@ -121,9 +122,9 @@ final class HomePage extends StackPane {
         control.layoutBoundsProperty().addListener((o, old, value) -> fit.run());
     }
 
-    private HBox taskBar(CloudSession cloud) {
+    private HBox taskBar(Consumer<String> submit) {
         prompt.setId("ai-query");
-        prompt.setPromptText("想找什么文件？试试用一句话描述");
+        prompt.setPromptText("想做什么，或想找哪份文件？");
         prompt.setAccessibleText("输入任务");
         HBox.setHgrow(prompt, Priority.ALWAYS);
         var send = Icon.button("提交任务", Icon.UP);
@@ -131,7 +132,7 @@ final class HomePage extends StackPane {
         send.disableProperty().bind(prompt.textProperty().map(String::isBlank));
         send.setOnAction(event -> {
             fromWorkspace = false;
-            cloud.submit(prompt.getText().strip());
+            submit.accept(prompt.getText().strip());
         });
         prompt.setOnAction(event -> send.fire());
         var bar = new HBox(12, Icon.line(Icon.MESSAGE, 21), prompt, send);

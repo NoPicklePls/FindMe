@@ -2,7 +2,9 @@
 
 FindMe 是一个 Windows 本地文档助手。JavaFX 桌面窗口和命令行共用文件名检索、属性筛选和离线正文检索代码。
 
-**当前做到 4.7.2　已追加统一设置中心与背景记忆。** 可在[查找结果中整理文件](#查重和相似版本)，将分散在不同目录的资料[加入工作区](#虚拟工作区)，按分类和标签查看并[导出副本](#整理与导出)，[核对原件变化](#导出复核)。[云端搜索](#自然语言搜索)按需开启，普通查找可离线使用。默认只索引文件信息，正文检索和内容比较需要正文授权。可先用[样例演示](#用样例体验整理)试用。
+**当前做到 4.7.2　已追加统一设置、任务检索、工作区概览与批量添加。** 可在[查找结果中整理文件](#查重和相似版本)，将分散在不同目录的资料[加入工作区](#虚拟工作区)，按分类和标签查看并[导出副本](#整理与导出)，[核对原件变化](#导出复核)。[云端搜索](#自然语言搜索)按需开启，普通查找可离线使用。默认只索引文件信息，正文检索和内容比较需要正文授权。可先用[样例演示](#用样例体验整理)试用。
+
+从 GitHub 下载源码后，可按[运行桌面窗口](#运行桌面窗口)中的步骤启动。仓库不含安装包，如需生成 Windows 安装程序，请参照下方的重新打包说明。
 
 ## Windows 安装版
 
@@ -48,7 +50,7 @@ java -jar .\target\findme.jar
 3. 选择“全部”“文件名”或“正文”并输入关键词。清空关键词可列出文件。“全部”合并文件名和正文的匹配结果。右侧显示所选文件的属性和命中段落，暂不渲染原文版式和图片。
 4. 点击“筛选”叠加位置、类型、修改时间和大小条件。个人库按来源名称筛选位置。近 7 天含今天，按本机日历计算，大小分界为 1,048,576 字节。点击“最新修改”切换排序。Ctrl+F 选中查询文字，左上角 FindMe 返回首页。
 
-首页第 4 个气泡“文件管理”进入当前库的[独立工作区页面](docs/screenshots/workspace-3.4.png)。左下角“文件查找”返回查找页。首页输入框已接入可选的自然语言搜索。复原快照和建立快照只保留入口。
+首页第 4 个气泡“文件管理”进入当前库的工作区概览。左下角“文件查找”返回查找页。首页输入框已接入可选的自然语言搜索。复原快照和建立快照只保留入口。
 
 内置照片按 [Unsplash 许可](https://unsplash.com/license)使用，分别为 Aditya Chinchure 的[山间静湖](https://unsplash.com/photos/m7CZ2o_3YQA)和 Spencer DeMera 的[远山草坡](https://unsplash.com/photos/6A75BzBaMWU)。
 
@@ -106,9 +108,22 @@ java -jar .\target\findme.jar
 
 相似度使用提取出的正文。忽略空白、标点和大小写，每连续三个字母或数字（含汉字）构成一个片段。每种片段按两边出现次数的较小值计入重合数。得分为 `200 × 重合数 ÷ 两份文档的片段总数`，取整数。任一方少于 20 个有效字符或 12 种不同片段时不推荐。单份文档沿用 16 MiB、100 万字符上限，不识别扫描版图片。分数供人工复核，无法证明谁是原稿或哪份更新。
 
+## 任务检索与概览
+
+查看临时样例库的桌面截图　[任务检索](docs/screenshots/workspace-task.png) · [工作区概览](docs/screenshots/workspace-overview.png) · [批量选择](docs/screenshots/workspace-picker.png)
+
+- 首页输入“我要准备明天的 Java 课设答辩”或“我要复习计算机网络期末考试”，进入工作区的智能推荐。输入“帮我找实习证明”仍进入文件查找。首页按常见动词判断入口，若未识别，可从工作区概览顶部直接提交任务。
+- 智能推荐优先列出可补充的资料。点方框或整行勾选，已加入的文件显示对勾，点“管理”才能编辑分类和标签。“全选推荐”不包含“其他可能结果”，后者可以单独查看并逐份选择。另存为新工作区会包含推荐中已有的资料和勾选的文件，原工作区不变。
+- 页面区分本地推荐、AI 解析、本次 AI 复核与沿用已有复核。主动回车提交任务才按授权请求模型。刷新时重新核对本地索引，只对同一工作区、同一任务、文件属性仍相符的候选复用本次运行中的判断。新命中按本地规则处理。
+- 自动发现按本次运行中提交过的任务或工作区名称查询本地索引。主动提交时沿用智能搜索与文件分析授权，未开启云端时使用本地词表。已启用智能整理和新增文件自动分类的工作区，加入文件后仍会触发自动归类。
+- 概览展示最近在工作区成功打开的文件、相关资料和待复核的导出变化。星标只影响当前工作区。最近活动汇总当前可见文件最近一次打开、加入、原件修改和导出时间，最多 50 条。卡片按格式展示，点击可管理或打开原件。
+- 工作区标题栏随视图切换用途。概览与智能推荐中按回车提交任务，全部文件、分类和标签页实时筛选文件名，添加页筛选文件名或目录。智能整理、任务分栏、导出仍在“全部文件”内。
+
 ## 虚拟工作区
 
-从首页选择“文件管理”。首次使用时点击“新建工作区”，输入 1 至 40 个字符。之后用顶部下拉框切换工作区，旁边的“•••”可新建、重命名或确认删除。右上角“添加文件”从当前授权库中选择，按住 Ctrl 可多选。也可在查找结果上右键点“加入工作区…”，选定目标后点“加入此工作区”，再点“进入管理页”。查重和版本提示中的每份结果也可以单独加入。仅有文件信息权限的文件同样可以加入。
+从首页选择“文件管理”。首次使用时点击“新建工作区”，输入 1 至 40 个字符。之后用顶部下拉框切换工作区，旁边的“•••”可新建、重命名或确认删除。在概览或侧栏点“添加文件”即可从授权库连续勾选。也可在查找结果上右键点“加入工作区…”，选定目标后点“加入此工作区”，再点“进入管理页”。查重和版本提示中的每份结果也可以单独加入。仅有文件信息权限的文件同样可以加入。
+
+批量添加时可直接勾选或按 Shift 连选。更换关键词、翻页、进入文件夹都保留选择。“已选”汇总来自推荐和手动挑选的资料。全选覆盖当前筛选结果的所有页，勾选文件夹只包含当前索引中已授权且匹配的后代文件，不会持续同步目录。已加入的路径自动跳过，同名不同路径可分别加入。成功后可在概览撤销本批新增关联，撤销不会删除原件或新建的工作区。任务文字和未提交清单仅保留在本次运行中。
 
 1. 在[分类清单](docs/screenshots/workspace-3.4.png)左侧点击分类旁的“＋”，创建“代码与数据”。用该分类旁的“•••”新建子分类“Java 源码”。每个文件在一个工作区内最多选一个分类，选择父分类可以一起查看子分类文件。顶部可按文件名筛选。
 2. 在“工作区标签”下新建“答辩要用”，在“全局标签”下新建“本周待交”。点击文件或选中后按 Enter，在弹窗中选分类、勾选多个标签，点击“完成”。拖到分类可改归属，拖到标签会追加标记。
@@ -291,7 +306,7 @@ java -jar .\target\findme.jar scan-demo
 
 ## 后台扫描与撤销
 
-命令行演示通过 [ScanService](src/main/java/org/findme/scanner/ScanService.java) 提交整批扫描任务。桌面端由 [SourceController](src/main/java/org/findme/desktop/SourceController.java) 调度增量任务，最多并行处理两个来源。同一来源在更新期间收到的新通知会在下一轮集中处理。提交前复核授权编号和已有版本。
+命令行演示通过 [ScanService](src/main/java/org/findme/scanner/ScanService.java) 提交整批扫描任务。桌面端由 [SourceController](src/main/java/org/findme/service/SourceController.java) 调度增量任务，最多并行处理两个来源。同一来源在更新期间收到的新通知会在下一轮集中处理。提交前复核授权编号和已有版本。
 
 - 根目录无法访问时，刷新任务报告失败，保留上次成功的记录。个别子项失败时，保存本轮成功项，并返回失败清单。
 - 修改权限或停用来源时，旧编号失效。重新授权后必须重新扫描。
@@ -372,6 +387,17 @@ Get-Content -LiteralPath .\logs\findme.log -Encoding UTF8 -Tail 20
 
 ## 从哪里读代码
 
+### 先跟一次普通文件搜索
+
+1. 在 [SearchPage.java](src/main/java/org/findme/desktop/SearchPage.java) 找到回车事件和 `search(boolean preserve)`。页面读取输入框、搜索范围与筛选项，把参数交给 `SearchController.search`。
+2. [SearchController.java](src/main/java/org/findme/service/SearchController.java) 把任务放到后台线程，按当前模式选择样例库或个人库。每次查找都有编号，较早的结果即使晚到也会被丢弃。
+3. 个人库查询进入 [LibrarySearch.java](src/main/java/org/findme/service/LibrarySearch.java) 的 `personal`，按可用来源限定范围，再由 [SearchService.java](src/main/java/org/findme/search/SearchService.java) 查询文件名和正文。
+4. 页面通过 `Platform::runLater` 接收结果，交给 [SearchResults.java](src/main/java/org/findme/desktop/SearchResults.java) 显示。可以对照 [SearchControllerTest.java](src/test/java/org/findme/service/SearchControllerTest.java) 看测试怎样在不打开窗口的情况下模拟结果晚到。
+
+`desktop` 负责控件、交互和界面更新。`service` 负责跨步骤的业务流程，不依赖 JavaFX。`access`、`scanner`、`search`、`storage` 和 `workspace` 分别保留授权、扫描、检索、持久化和工作区规则。页面可以直接调用已有的单项操作，例如 `WorkspaceStore.undo`，无需为每个方法再写一层转发。
+
+### 其他入口
+
 用 IntelliJ IDEA 打开项目根目录，按 Maven 项目导入。单文件读取的入口见上方的 `FileMetadataReader.read`。数据库自检涉及以下两个文件。
 
 1. [FindMe.java](src/main/java/org/findme/cli/FindMe.java) 的 `main` 接收命令，按参数打开桌面窗口、执行自检、扫描演示、检索演示或整理演示。
@@ -395,25 +421,28 @@ Get-Content -LiteralPath .\logs\findme.log -Encoding UTF8 -Tail 20
 | [KeywordHighlighterTest.java](src/test/java/org/findme/search/KeywordHighlighterTest.java) | 验证跨词交叠、重复出现、表情符号和 HTML 转义 |
 | [SearchDemoTest.java](src/test/java/org/findme/cli/SearchDemoTest.java) | 验证授权范围和同名报告的命中段落 |
 | [FindMeDesktop.java](src/main/java/org/findme/desktop/FindMeDesktop.java) 与 [界面样式](src/main/resources/org/findme/desktop/findme.css) | 窗口、首页和文件查找页的入口及外观 |
-| [SearchPage.java](src/main/java/org/findme/desktop/SearchPage.java) 与 [LibrarySearch.java](src/main/java/org/findme/desktop/LibrarySearch.java) | 切换库、后台查询、按可用来源筛选、按文件汇总段落 |
+| [SearchPage.java](src/main/java/org/findme/desktop/SearchPage.java) 与 [SearchController.java](src/main/java/org/findme/service/SearchController.java) | 切换库、后台查询、丢弃过期结果 |
+| [LibrarySearch.java](src/main/java/org/findme/service/LibrarySearch.java) 与 [SmartSearch.java](src/main/java/org/findme/service/SmartSearch.java) | 普通搜索与智能搜索的候选筛选和排序 |
+| [SmartSession.java](src/main/java/org/findme/service/SmartSession.java) 与 [SmartControls.java](src/main/java/org/findme/desktop/SmartControls.java) | 智能搜索的提交、取消、复核与条件显示 |
+| [WorkspaceTasks.java](src/main/java/org/findme/service/WorkspaceTasks.java)、[WorkspaceSelection.java](src/main/java/org/findme/service/WorkspaceSelection.java) 与 [WorkspaceData.java](src/main/java/org/findme/service/WorkspaceData.java) | 任务推荐、跨页选择、工作区数据与预览 |
 | [SearchResults.java](src/main/java/org/findme/desktop/SearchResults.java) 与 [ResultCell.java](src/main/java/org/findme/desktop/ResultCell.java) | 结果列表、键盘操作、行复用与详情更新 |
-| [ResultActions.java](src/main/java/org/findme/desktop/ResultActions.java) 与 [FileActions.java](src/main/java/org/findme/desktop/FileActions.java) | 操作菜单、确认与提示、权限和属性复核、默认应用及资源管理器 |
+| [ResultActions.java](src/main/java/org/findme/desktop/ResultActions.java) 与 [FileActions.java](src/main/java/org/findme/service/FileActions.java) | 操作菜单、确认与提示、权限和属性复核、默认应用及资源管理器 |
 | [FileTypeIcons.java](src/main/java/org/findme/desktop/FileTypeIcons.java) 与 [FileTypeIconsTest.java](src/test/java/org/findme/desktop/FileTypeIconsTest.java) | 异步获取系统文件类型图标，按扩展名缓存 |
-| [FileActionsTest.java](src/test/java/org/findme/desktop/FileActionsTest.java)、[SearchResultsTest.java](src/test/java/org/findme/desktop/SearchResultsTest.java) 与 [LargeSearchTest.java](src/test/java/org/findme/desktop/LargeSearchTest.java) | 同名路径、失效文件、快捷键、大列表末行与过期查询取消 |
+| [FileActionsTest.java](src/test/java/org/findme/service/FileActionsTest.java)、[SearchResultsTest.java](src/test/java/org/findme/desktop/SearchResultsTest.java) 与 [LargeSearchTest.java](src/test/java/org/findme/service/LargeSearchTest.java) | 同名路径、失效文件、快捷键、大列表末行与过期查询取消 |
 | [SourceManager.java](src/main/java/org/findme/desktop/SourceManager.java) 与 [SourceForm.java](src/main/java/org/findme/desktop/SourceForm.java) | 来源面板、授权表单和排除规则 |
-| [SourceController.java](src/main/java/org/findme/desktop/SourceController.java) 与 [LocalLibrary.java](src/main/java/org/findme/desktop/LocalLibrary.java) | 后台任务与进度、启动检查、授权变更、增量更新与发布 |
+| [SourceController.java](src/main/java/org/findme/service/SourceController.java) 与 [LocalLibrary.java](src/main/java/org/findme/service/LocalLibrary.java) | 后台任务与进度、启动检查、授权变更、增量更新与发布 |
 | [SourceWatcher.java](src/main/java/org/findme/scanner/SourceWatcher.java) 与 [FileChanges.java](src/main/java/org/findme/scanner/FileChanges.java) | 监听、合并通知、计算新增修改和移除的路径 |
-| [SourceWatcherTest.java](src/test/java/org/findme/scanner/SourceWatcherTest.java) 与 [IncrementalLibraryTest.java](src/test/java/org/findme/desktop/IncrementalLibraryTest.java) | 目录移动、连续写入、停用与重连、文件变化及正文授权 |
+| [SourceWatcherTest.java](src/test/java/org/findme/scanner/SourceWatcherTest.java) 与 [IncrementalLibraryTest.java](src/test/java/org/findme/service/IncrementalLibraryTest.java) | 目录移动、连续写入、停用与重连、文件变化及正文授权 |
 | [IncrementalIndexTest.java](src/test/java/org/findme/search/IncrementalIndexTest.java) 与 [IncrementalSnapshotTest.java](src/test/java/org/findme/storage/IncrementalSnapshotTest.java) | 旧版索引、增量复用、事务回滚和并发更新 |
-| [LocalLibraryTest.java](src/test/java/org/findme/desktop/LocalLibraryTest.java) 与 [LibrarySearchTest.java](src/test/java/org/findme/desktop/LibrarySearchTest.java) | 验证重启、权限调整、撤销、刷新与查询范围 |
+| [LocalLibraryTest.java](src/test/java/org/findme/service/LocalLibraryTest.java) 与 [LibrarySearchTest.java](src/test/java/org/findme/service/LibrarySearchTest.java) | 验证重启、权限调整、撤销、刷新与查询范围 |
 | [CloseBehavior.java](src/main/java/org/findme/desktop/CloseBehavior.java) | 保存关闭偏好，处理托盘恢复与退出 |
-| [DemoLibraryTest.java](src/test/java/org/findme/desktop/DemoLibraryTest.java) | 验证不同范围的匹配、筛选、正文权限和临时目录清理 |
+| [DemoLibraryTest.java](src/test/java/org/findme/service/DemoLibraryTest.java) | 验证不同范围的匹配、筛选、正文权限和临时目录清理 |
 | [ComparisonScope.java](src/main/java/org/findme/search/ComparisonScope.java) 与 [DuplicateFinder.java](src/main/java/org/findme/search/DuplicateFinder.java) | 校验当前结果的授权和索引，确认文件内容完全相同 |
 | [VersionFinder.java](src/main/java/org/findme/search/VersionFinder.java) 与 [VersionSimilarity.java](src/main/java/org/findme/search/VersionSimilarity.java) | 读取候选正文，按三字符片段计分，分开处理精确副本 |
 | [WorkspaceStore.java](src/main/java/org/findme/storage/WorkspaceStore.java) | 工作区名称、文件关联、权限变动与刷新后的清理 |
 | [WorkspaceCatalog.java](src/main/java/org/findme/storage/WorkspaceCatalog.java) | 分类、标签、手动改动与自动归类结果校验 |
 | [FileClassifier.java](src/main/java/org/findme/workspace/FileClassifier.java) 与 [ClassificationService.java](src/main/java/org/findme/storage/ClassificationService.java) | 可替换的自动分类接口，加入后归类和批量处理 |
-| [FilingQueue.java](src/main/java/org/findme/desktop/FilingQueue.java) 与 [FilingModel.java](src/main/java/org/findme/ai/FilingModel.java) | 单独授权、后台队列、分层推理与模型回复校验 |
+| [FilingQueue.java](src/main/java/org/findme/service/FilingQueue.java) 与 [FilingModel.java](src/main/java/org/findme/ai/FilingModel.java) | 单独授权、后台队列、分层推理与模型回复校验 |
 | [FilingStore.java](src/main/java/org/findme/storage/FilingStore.java) 与 [FilingControls.java](src/main/java/org/findme/desktop/FilingControls.java) | 整理要求、分类方案、待确认建议、记录与撤销 |
 | [WorkspacePage.java](src/main/java/org/findme/desktop/WorkspacePage.java) 与 [WorkspaceFiles.java](src/main/java/org/findme/desktop/WorkspaceFiles.java) | 独立工作区页面、清单、任务分栏与拖放 |
 | [OrganizePanel.java](src/main/java/org/findme/desktop/OrganizePanel.java)、[OrganizedFiles.java](src/main/java/org/findme/desktop/OrganizedFiles.java) 与 [WorkspaceControls.java](src/main/java/org/findme/desktop/WorkspaceControls.java) | 整理面板、结果列表和工作区基础操作 |

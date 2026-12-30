@@ -11,13 +11,9 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import org.findme.search.SearchFilter;
 
-import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.List;
-import java.util.Set;
 
 final class SearchFilters {
-    private static final long MIB = 1024 * 1024;
     private final ComboBox<String> folder = options("全部位置");
     private final ComboBox<String> type = options("不限", "PDF", "DOCX", "TXT");
     private final ComboBox<String> modified = options("不限", "今天", "近 7 天", "近 14 天");
@@ -98,16 +94,9 @@ final class SearchFilters {
             case 3 -> 14;
             default -> index(modified) > 3 ? Integer.parseInt(modified.getValue().split(" ")[1]) : 0;
         };
-        return range(index(type) == 0 ? "" : type.getValue(), days, index(size));
-    }
-
-    static SearchFilter range(String extension, int days, int sizeIndex) {
-        ZoneId zone = ZoneId.systemDefault();
-        var today = LocalDate.now(zone);
-        return new SearchFilter(extension.isEmpty() ? Set.of() : Set.of(extension),
-                sizeIndex == 2 ? MIB : 0, sizeIndex == 1 ? MIB - 1 : Long.MAX_VALUE,
-                days == 0 ? null : today.minusDays(days - 1).atStartOfDay(zone).toInstant(),
-                days == 0 ? null : today.plusDays(1).atStartOfDay(zone).toInstant());
+        long mib = 1024 * 1024;
+        return SearchFilter.recent(index(type) == 0 ? "" : type.getValue(), days,
+                index(size) == 2 ? mib : 0, index(size) == 1 ? mib - 1 : Long.MAX_VALUE);
     }
 
     private static ComboBox<String> options(String... values) {

@@ -12,8 +12,9 @@ import javafx.scene.layout.VBox;
 import javafx.util.StringConverter;
 import org.findme.desktop.OrganizedFiles.Row;
 import org.findme.model.FileMetadata;
-import org.findme.storage.WorkspaceStore;
+import org.findme.service.LibrarySearch;
 import org.findme.storage.WorkspaceStore.Workspace;
+import org.findme.storage.WorkspaceStore;
 
 import java.util.List;
 import java.util.Locale;

@@ -20,6 +20,8 @@ import org.findme.model.FileMetadata;
 import org.findme.search.DuplicateFinder;
 import org.findme.search.VersionFinder;
 import org.findme.search.VersionSimilarity;
+import org.findme.service.FilingQueue;
+import org.findme.service.LibrarySearch;
 import org.findme.storage.ScanRepository;
 import org.findme.storage.WorkspaceStore;
 import org.findme.workspace.FileClassifier;

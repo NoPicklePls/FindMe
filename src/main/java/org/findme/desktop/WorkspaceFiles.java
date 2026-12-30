@@ -18,6 +18,7 @@ import javafx.scene.input.TransferMode;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
+import org.findme.service.WorkspaceData;
 import org.findme.storage.WorkspaceCatalog.Item;
 import org.findme.storage.WorkspaceCatalog.Tag;
 
@@ -36,6 +37,10 @@ final class WorkspaceFiles implements AutoCloseable {
     private final Consumer<Item> edit;
     private final WorkspacePage page;
     private Item dragging;
+
+    void icon(String extension, Consumer<javafx.scene.image.Image> target) {
+        icons.request(extension, target);
+    }
 
     WorkspaceFiles(WorkspacePage page, Consumer<Item> edit) {
         this.page = page;
@@ -141,13 +146,25 @@ final class WorkspaceFiles implements AutoCloseable {
             HBox.setHgrow(names, Priority.ALWAYS);
             row = new HBox(compact ? 6 : 11, image, names);
             if (!compact) {
-                row.getChildren().addAll(marks, date);
+                var star = Icon.button("标为重点", WorkspaceOverview.STAR);
+                star.getStyleClass().add("ws-star");
+                star.setOnAction(e -> { if (getItem() != null) page.star(getItem()); });
+                itemProperty().addListener((o, old, item) -> {
+                    if (item == null) return;
+                    star.pseudoClassStateChanged(PseudoClass.getPseudoClass("active"), item.starred());
+                    star.setAccessibleText(item.starred() ? "取消重点" : "标为重点");
+                    star.setTooltip(new Tooltip(star.getAccessibleText()));
+                });
+                row.getChildren().addAll(marks, date, star);
                 marks.maxWidthProperty().bind(widthProperty().multiply(.33));
                 date.setMinWidth(USE_PREF_SIZE);
             }
             row.setAlignment(Pos.CENTER_LEFT);
             row.prefWidthProperty().bind(widthProperty().subtract(compact ? 18 : 28));
             setOnMouseClicked(e -> {
+                for (Node n = e.getPickResult().getIntersectedNode(); n != null && n != this; n = n.getParent()) {
+                    if (n instanceof javafx.scene.control.Button) return;
+                }
                 if (getItem() != null && e.getButton() == MouseButton.PRIMARY && e.isStillSincePress()) {
                     edit.accept(getItem());
                 }

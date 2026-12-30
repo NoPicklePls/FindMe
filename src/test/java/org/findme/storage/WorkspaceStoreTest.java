@@ -49,6 +49,48 @@ class WorkspaceStoreTest {
     }
 
     @Test
+    void batchSkipsStaleFilesAndUndoCannotTouchOlderOrReaddedLinks() throws Exception {
+        var sub = Files.createDirectory(source.root().resolve("其他"));
+        var other = FileMetadataReader.read(source, Files.writeString(sub.resolve(report.fileName()), "另一个"));
+        var gone = FileMetadataReader.read(source, Files.writeString(sub.resolve("遗失.txt"), "删除前"));
+        repository.replaceFiles(sourceId, List.of(report, other, gone));
+        store.add(space, report);
+        Files.delete(gone.path());
+        var notified = new java.util.ArrayList<FileMetadata>();
+        store.onAdded((id, file) -> notified.add(file));
+        var batch = store.addBatch(space, null, List.of(report, other, other, gone));
+        assertEquals(1, batch.added());
+        assertEquals(2, batch.duplicates());
+        assertEquals(1, batch.stale());
+        assertEquals(List.of(other), notified);
+        assertEquals(1, store.undo(batch));
+        assertEquals(List.of(report), store.files(space));
+        assertTrue(store.add(space, other));
+        assertEquals(0, store.undo(batch));
+        assertEquals(2, store.files(space).size());
+        assertEquals("另一个", Files.readString(other.path()));
+        assertThrows(IllegalArgumentException.class, () -> store.addBatch(0, "空工作区", List.of(gone)));
+        assertEquals(1, store.list().size());
+    }
+
+    @Test
+    void starsAndRecentOpensAreScopedToMembershipAndSurviveRestart() throws Exception {
+        store.add(space, report);
+        var other = store.addBatch(0, "答辩", List.of(report));
+        store.star(new WorkspaceCatalog(repository).view(space).items().getFirst());
+        store.opened(space, report);
+        var catalog = new WorkspaceCatalog(new ScanRepository(database));
+        var item = catalog.view(space).items().getFirst();
+        assertTrue(item.starred());
+        assertTrue(item.openedAt() >= item.addedAt() && item.addedAt() > 0);
+        assertFalse(catalog.view(other.space()).items().getFirst().starred());
+        assertEquals(0, catalog.view(other.space()).items().getFirst().openedAt());
+        store.remove(space, report);
+        store.add(space, report);
+        assertFalse(catalog.view(space).items().getFirst().starred());
+    }
+
+    @Test
     void opensOldDatabaseWithoutClearingSourcesOrIndex() throws Exception {
         // 还原没有工作区表的库，保留既有的授权、扫描版本和文件记录。
         try (var connection = DriverManager.getConnection("jdbc:sqlite:" + database);

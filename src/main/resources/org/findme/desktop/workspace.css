@@ -64,10 +64,51 @@
 .ws-dialog .file-toolbar .button { -fx-padding: 7 10; }
 .ws-dialog .file-toolbar .button:hover { -fx-background-color: #e5edf6; }
 .ws-dialog .file-toolbar .file-open:hover { -fx-background-color: #155ab8; }
-#ws-choices { -fx-background-radius: 13; -fx-background-color: #f5f7fa; -fx-padding: 5; }
-#ws-choices .list-cell { -fx-background-color: transparent; -fx-padding: 9 10; -fx-font-size: 13px; -fx-background-radius: 9; -fx-text-fill: #37465b; }
-#ws-choices .list-cell:filled:hover { -fx-background-color: #ebf0f6; }
-#ws-choices .list-cell:filled:selected { -fx-background-color: #dfeeff; -fx-text-fill: #185bac; }
+/* 概览与任务选择共用现有的间距和雾蓝色选中态。 */
+.ws-send { -fx-background-color: #276bd0; -fx-background-radius: 24; -fx-min-width: 27; -fx-min-height: 27; }
+.ws-send .glyph { -fx-stroke: white; }
+.ws-send:hover { -fx-background-color: #185cb7; }
+.ws-search { -fx-padding: 0 6 0 14; }
+.ws-overview { -fx-padding: 1 6 6 0; }
+.ws-subtitle { -fx-font-size: 16px; -fx-font-weight: bold; -fx-padding: 5 0 1 2; }
+.ws-summary { -fx-font-size: 13px; }
+.ws-notes { -fx-background-color: #f2f6fb; -fx-background-radius: 15; -fx-padding: 6 12; }
+.ws-notes .glyph { -fx-stroke: #3374c6; }
+.ws-empty { -fx-background-color: #f5f7fa; -fx-padding: 23; -fx-background-radius: 16; }
+.ws-excerpt { -fx-background-color: #f5f7fa; -fx-padding: 10 14; -fx-background-radius: 12; }
+.ws-tile { -fx-alignment: top-left; -fx-padding: 2; -fx-background-radius: 17; }
+.ws-tile:hover { -fx-background-color: #ecf3fb; }
+.ws-tile .label { -fx-padding: 1 5; }
+.ws-art { -fx-min-height: 96; -fx-pref-height: 104; -fx-background-radius: 15; }
+.ws-blue { -fx-background-color: #e8f1fc; }
+.ws-mint { -fx-background-color: #e6f3f2; }
+.ws-peach { -fx-background-color: #f9eee8; }
+.ws-sheet, .ws-back { -fx-background-radius: 7; -fx-background-color: white; -fx-padding: 10 13; }
+.ws-back { -fx-background-color: rgba(75,109,159,.17); }
+.ws-stroke { -fx-background-radius: 2; -fx-background-color: #d9e3ef; -fx-pref-height: 3; }
+.ws-tile .ws-type { -fx-text-fill: #396cb5; -fx-padding: 0; -fx-font-family: "Segoe UI"; -fx-font-weight: bold; }
+.ws-peach .ws-type { -fx-text-fill: #b45a39; }
+.ws-mint .ws-type { -fx-text-fill: #2b7f78; }
+.ws-star { -fx-background-radius: 22; -fx-padding: 6; }
+.ws-star .glyph { -fx-stroke: #7a8ba1; }
+.ws-star:hover { -fx-background-color: #fff; }
+.ws-star:active .glyph { -fx-stroke: #2667c1; -fx-fill: #528cd8; }
+.ws-related { -fx-padding: 9 12; -fx-alignment: center-left; }
+.ws-related:hover { -fx-background-color: #f4f7fb; }
+.ws-main .smart-strip { -fx-padding: 0; }
+.ws-tabs { -fx-padding: 3; -fx-background-color: #f2f5f9; -fx-background-radius: 22; }
+.ws-tab, .ws-active-tab { -fx-padding: 6 12; -fx-font-size: 13px; -fx-text-fill: #4d617b; -fx-background-radius: 18; }
+.ws-active-tab { -fx-background-color: white; -fx-text-fill: #175ebc; -fx-font-weight: bold; }
+.ws-active-tab:hover { -fx-background-color: white; }
+.ws-choice { -fx-padding: 10 12; -fx-background-radius: 14; }
+.ws-choice:hover { -fx-background-color: #f4f7fb; }
+.ws-checked, .ws-checked:hover { -fx-background-color: #e7f1ff; }
+.ws-check { -fx-font-size: 13px; -fx-text-fill: #275b9e; -fx-label-padding: 0 0 0 5; }
+.ws-check .box { -fx-background-insets: 0; -fx-background-radius: 4; -fx-padding: 3; -fx-background-color: #fff; -fx-border-color: #99a7b8; -fx-border-radius: 4; }
+.ws-check:selected .box, .ws-check:indeterminate .box { -fx-background-color: #246bdd; -fx-border-color: #246bdd; }
+.ws-check:selected .mark, .ws-check:indeterminate .mark { -fx-background-color: white; }
+.ws-check:focused .box { -fx-effect: dropshadow(gaussian, #6aa7f6, 5, 0.25, 0, 0); }
+.ws-footer { -fx-border-color: #e5ebf3 transparent transparent transparent; -fx-padding: 12 0 0 0; }
 #export-files, #export-details { -fx-background-color: #f5f7fa; -fx-background-radius: 14; -fx-padding: 5; }
 #export-files .list-cell, #export-details .list-cell {
     -fx-background-color: transparent; -fx-padding: 8 9; -fx-text-fill: #33455d; -fx-font-size: 13px;

@@ -6,12 +6,16 @@ import javafx.scene.paint.Color;
 import javafx.stage.Screen;
 import javafx.stage.Stage;
 import javafx.stage.StageStyle;
-import org.findme.workspace.FileClassifier;
 import org.findme.ai.CloudModel;
 import org.findme.ai.DeepSeekModel;
-import java.util.function.BiFunction;
+import org.findme.service.CloudSession;
+import org.findme.service.FilingQueue;
+import org.findme.service.SourceController;
+import org.findme.service.TaskIntent;
+import org.findme.workspace.FileClassifier;
 
 import java.nio.file.Path;
+import java.util.function.BiFunction;
 
 /** 只有无参数启动或 desktop 命令才加载 JavaFX 窗口。 */
 public final class FindMeDesktop extends Application {
@@ -59,12 +63,14 @@ public final class FindMeDesktop extends Application {
         scene.getStylesheets().add(getClass().getResource("findme.css").toExternalForm());
         scene.getStylesheets().add(getClass().getResource("sources.css").toExternalForm());
         scene.getStylesheets().add(getClass().getResource("cloud.css").toExternalForm());
-        cloud = new CloudSession(modelFactory, text -> {
+        cloud = new CloudSession(modelFactory, LIBRARY.resolve("ai.properties"), javafx.application.Platform::runLater);
+        home = new HomePage(frame, () -> openSearch(false), () -> openSearch(true), text -> {
             if (switching) return;
-            openSearch(false);
-            search.smartSearch(text);
+            boolean task = TaskIntent.explicit(text);
+            openSearch(task);
+            if (task) search.taskSearch(text);
+            else search.smartSearch(text);
         });
-        home = new HomePage(frame, () -> openSearch(false), () -> openSearch(true), cloud);
         settings = new SettingsPanel(home, cloud, closeBehavior);
         home.disableProperty().bind(settings.visibleProperty());
         home.settings.setOnAction(e -> { if (!switching) settings.open(); });
@@ -74,7 +80,7 @@ public final class FindMeDesktop extends Application {
         home.setOpacity(0);
         stage.show();
         // 首页出现后即在后台核对授权来源，无需先打开查找页。
-        sources = new SourceController(LIBRARY.resolve("index.db"));
+        sources = new SourceController(LIBRARY.resolve("index.db"), javafx.application.Platform::runLater);
         sources.start();
         new BubbleReveal(home, null, true,
                 spread -> home.setControlsOpacity(BubbleReveal.fade((spread - 0.28) / 0.62)))

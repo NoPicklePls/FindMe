@@ -1,7 +1,7 @@
 # 编译产物与本地工具
 /target/
-/deliverables/FindMe-stage1-*.zip
-/deliverables/FindMe-stage2.5-*.zip
+# 安装包、压缩包和本地实验报告
+/deliverables/
 *.lucene-*/
 /out/
 /.idea/
@@ -18,4 +18,3 @@
 *.sqlite-*
 .env
 .env.*
-/deliverables/FindMe-*.exe

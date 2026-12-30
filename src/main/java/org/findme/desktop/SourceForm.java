@@ -21,6 +21,7 @@ import javafx.stage.DirectoryChooser;
 import javafx.stage.FileChooser;
 import org.findme.access.AccessLevel;
 import org.findme.access.ScanSource;
+import org.findme.access.SourceRules;
 
 import java.io.File;
 import java.nio.file.Path;

@@ -1,9 +1,8 @@
 package org.findme.desktop;
 
 import javafx.collections.FXCollections;
-import javafx.geometry.Pos;
 import javafx.geometry.Insets;
-import javafx.scene.layout.Region;
+import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
@@ -17,9 +16,10 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
-import org.findme.desktop.FileActions.Action;
-import org.findme.desktop.LibrarySearch.Result;
+import org.findme.service.FileActions.Action;
+import org.findme.service.LibrarySearch.Result;
 
 import java.time.Instant;
 import java.time.ZoneId;

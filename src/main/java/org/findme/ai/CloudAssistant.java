@@ -7,9 +7,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.findme.workspace.FileClassifier;
 
 import java.io.IOException;
-import java.util.Locale;
-import java.util.List;
 import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -49,6 +49,13 @@ public final class CloudAssistant implements FileClassifier {
     }
 
     public void disable() { session = null; }
+
+    public boolean enabled() { return session != null; }
+
+    public boolean reviewEnabled() {
+        var current = session;
+        return current != null && current.review();
+    }
 
     /** 设置中授权后，仅由主动提交触发。 */
     public Optional<SearchProposal> suggestSearch(String confirmedText) throws IOException, InterruptedException {

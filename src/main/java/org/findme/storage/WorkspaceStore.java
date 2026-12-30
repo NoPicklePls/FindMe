@@ -115,18 +115,20 @@ public final class WorkspaceStore {
     }
 
     public Workspace create(String name, String instructions) throws SQLException {
-        return repository.transaction((connection, unused) -> {
-            String value = checkedName(connection, 0, name);
-            try (var insert = connection.prepareStatement("INSERT INTO workspaces(name) VALUES (?) RETURNING id")) {
-                insert.setString(1, value);
-                try (var row = insert.executeQuery()) {
-                    row.next();
-                    long id = row.getLong(1);
-                    FilingStore.save(connection, id, new FilingStore.Settings(instructions, true, true));
-                    return new Workspace(id, value);
-                }
+        return repository.transaction((connection, unused) -> create(connection, name, instructions));
+    }
+
+    private Workspace create(Connection connection, String name, String instructions) throws SQLException {
+        String value = checkedName(connection, 0, name);
+        try (var insert = connection.prepareStatement("INSERT INTO workspaces(name) VALUES (?) RETURNING id")) {
+            insert.setString(1, value);
+            try (var row = insert.executeQuery()) {
+                row.next();
+                long id = row.getLong(1);
+                FilingStore.save(connection, id, new FilingStore.Settings(instructions, true, true));
+                return new Workspace(id, value);
             }
-        });
+        }
     }
 
     public void rename(long id, String name) throws SQLException {
@@ -179,17 +181,91 @@ public final class WorkspaceStore {
     public boolean add(long id, FileMetadata file) throws SQLException, IOException {
         var entry = sourceOf(file);
         if (!isCurrent(entry.getValue(), file)) throw new IOException(STALE);
-        boolean added = changeLink(id, file, entry, true);
-        if (added && classifier != null) {
-            // 归类器在关联提交后运行。推理失败仍保留已加入的文件。
-            new ClassificationService(repository, classifier).classify(id, file);
+        var batch = writeBatch(id, null, List.of(file), Map.of(entry.getKey(), entry.getValue()),
+                Map.of(file, entry.getKey()), 0);
+        if (batch.stale() != 0) throw new IllegalArgumentException(STALE);
+        return batch.added() == 1;
+    }
+
+    public record Batch(long space, String token, int added, int duplicates, int stale) {}
+
+    /** 先在事务外复核原件，再一次写入所有有效关联。新建时全失效则回滚工作区。 */
+    public Batch addBatch(long id, String newName, List<FileMetadata> files) throws SQLException {
+        var sources = repository.sources();
+        var seen = new HashSet<Path>();
+        var valid = new java.util.LinkedHashMap<FileMetadata, Long>();
+        for (var file : files) {
+            if (!seen.add(file.path())) continue;
+            if (!file.path().isAbsolute() || !file.path().equals(file.path().normalize())) continue;
+            for (var source : sources.entrySet()) {
+                if (AccessPolicy.forFile(source.getValue(), file.path()) == AccessLevel.NONE) continue;
+                if (isCurrent(source.getValue(), file)) valid.put(file, source.getKey());
+                break;
+            }
         }
-        if (added && afterAdd != null) afterAdd.accept(id, file);
-        return added;
+        return writeBatch(id, newName, files, sources, valid, files.size() - seen.size());
+    }
+
+    private Batch writeBatch(long id, String newName, List<FileMetadata> files, Map<Long, ScanSource> sources,
+                             Map<FileMetadata, Long> valid, int repeated) throws SQLException {
+        var inserted = new ArrayList<FileMetadata>();
+        var result = repository.transaction((db, unused) -> {
+            long space = newName == null ? id : create(db, newName, "").id();
+            requireWorkspace(db, space);
+            String token = java.util.UUID.randomUUID().toString();
+            long now = System.currentTimeMillis();
+            int duplicates = repeated;
+            try (var sql = db.prepareStatement("""
+                    INSERT INTO workspace_files(workspace_id, source_id, path, revision, added_at, batch_id)
+                    VALUES (?,?,?,hex(randomblob(16)),?,?) ON CONFLICT DO NOTHING
+                    """)) {
+                for (var entry : valid.entrySet()) {
+                    var file = entry.getKey();
+                    long source = entry.getValue();
+                    if (!repository.isIndexed(db, source, file)) continue;
+                    sql.setLong(1, space);
+                    sql.setLong(2, source);
+                    sql.setString(3, sources.get(source).root().relativize(file.path()).toString());
+                    sql.setLong(4, now);
+                    sql.setString(5, token);
+                    if (sql.executeUpdate() == 1) inserted.add(file);
+                    else duplicates++;
+                }
+            }
+            if (newName != null && inserted.isEmpty()) throw new IllegalArgumentException("没有仍可加入的文件，请重新选择");
+            return new Batch(space, token, inserted.size(), duplicates, files.size() - duplicates - inserted.size());
+        });
+        for (var file : inserted) notifyAdded(result.space(), file);
+        return result;
+    }
+
+    /** 批次标识只随新关联生成，删除后同路径重加不会被旧撤销误删。 */
+    public int undo(Batch batch) throws SQLException {
+        return repository.transaction((db, unused) -> {
+            try (var sql = db.prepareStatement("DELETE FROM workspace_files WHERE workspace_id=? AND batch_id=?")) {
+                sql.setLong(1, batch.space());
+                sql.setString(2, batch.token());
+                return sql.executeUpdate();
+            }
+        });
+    }
+
+    private void notifyAdded(long id, FileMetadata file) {
+        if (classifier != null) new ClassificationService(repository, classifier).classify(id, file);
+        if (afterAdd != null) afterAdd.accept(id, file);
     }
 
     public boolean remove(long id, FileMetadata file) throws SQLException {
-        return changeLink(id, file, sourceOf(file), false);
+        return changeLink(id, file, "DELETE FROM workspace_files");
+    }
+
+    public void star(Item item) throws SQLException {
+        if (!changeLink(item.workspaceId(), item.file(),
+                "UPDATE workspace_files SET starred=" + (item.starred() ? 0 : 1))) throw new IllegalArgumentException(STALE);
+    }
+
+    public void opened(long id, FileMetadata file) throws SQLException {
+        changeLink(id, file, "UPDATE workspace_files SET opened_at=" + System.currentTimeMillis());
     }
 
     Map.Entry<Long, ScanSource> sourceOf(FileMetadata file) throws SQLException {
@@ -200,15 +276,13 @@ public final class WorkspaceStore {
                 .findFirst().orElseThrow(() -> new IllegalArgumentException(STALE));
     }
 
-    private boolean changeLink(long id, FileMetadata file, Map.Entry<Long, ScanSource> entry, boolean add)
-            throws SQLException {
+    private boolean changeLink(long id, FileMetadata file, String change) throws SQLException {
+        var entry = sourceOf(file);
         return repository.transaction((connection, unused) -> {
             requireWorkspace(connection, id);
             // 磁盘检查和用户点击期间可能换了来源或文件。检查和写关联共用同一事务。
             if (!repository.isIndexed(connection, entry.getKey(), file)) throw new IllegalArgumentException(STALE);
-            String sql = add
-                    ? "INSERT INTO workspace_files(workspace_id, source_id, path,revision) VALUES (?, ?, ?,hex(randomblob(16))) ON CONFLICT DO NOTHING"
-                    : "DELETE FROM workspace_files WHERE workspace_id = ? AND source_id = ? AND path = ?";
+            String sql = change + " WHERE workspace_id = ? AND source_id = ? AND path = ?";
             try (var statement = connection.prepareStatement(sql)) {
                 statement.setLong(1, id);
                 statement.setLong(2, entry.getKey());
@@ -240,7 +314,7 @@ public final class WorkspaceStore {
             requireWorkspace(connection, id);
             var result = new ArrayList<Member>();
             try (var sql = connection.prepareStatement("""
-                    SELECT f.*, w.category_id, w.origin, w.revision,
+                    SELECT f.*, w.category_id, w.origin, w.revision, w.starred, w.opened_at, w.added_at,
                         (SELECT group_concat(tag_id) FROM file_tags t WHERE t.workspace_id=w.workspace_id
                          AND t.source_id=w.source_id AND t.path=w.path) AS tags
                     FROM workspace_files w JOIN indexed_files f
@@ -262,7 +336,8 @@ public final class WorkspaceStore {
                                 Instant.parse(rows.getString("created_at")), Instant.parse(rows.getString("modified_at")));
                         result.add(new Member(sourceId, new Item(id, file, rows.getLong("category_id"),
                                 Origin.valueOf(rows.getString("origin")), tagIds(rows.getString("tags")),
-                                rows.getString("revision"))));
+                                rows.getString("revision"), rows.getBoolean("starred"),
+                                rows.getLong("opened_at"), rows.getLong("added_at"))));
                     }
                 }
             }
@@ -288,19 +363,20 @@ public final class WorkspaceStore {
         }
     }
 
-    record Link(long workspaceId, String path, long categoryId, String origin, Set<Long> tags) {}
+    record Link(long workspaceId, String path, long categoryId, String origin, Set<Long> tags,
+                boolean starred, long opened, long added) {}
 
     static List<Link> links(Connection connection, long sourceId) throws SQLException {
         var links = new ArrayList<Link>();
         try (var sql = connection.prepareStatement("""
-                SELECT workspace_id,path,category_id,origin,
+                SELECT workspace_id,path,category_id,origin,starred,opened_at,added_at,
                     (SELECT group_concat(tag_id) FROM file_tags t WHERE t.workspace_id=w.workspace_id
                     AND t.source_id=w.source_id AND t.path=w.path) FROM workspace_files w WHERE source_id=?
                 """)) {
             sql.setLong(1, sourceId);
             try (var rows = sql.executeQuery()) {
                 while (rows.next()) links.add(new Link(rows.getLong(1), rows.getString(2), rows.getLong(3),
-                        rows.getString(4), tagIds(rows.getString(5))));
+                        rows.getString(4), tagIds(rows.getString(8)), rows.getBoolean(5), rows.getLong(6), rows.getLong(7)));
             }
         }
         return links;
@@ -310,8 +386,8 @@ public final class WorkspaceStore {
         if (links.isEmpty()) return;
         try (var sql = connection.prepareStatement(
                 """
-                INSERT INTO workspace_files(workspace_id, source_id, path, category_id, origin, revision)
-                VALUES (?,?,?,NULLIF(?,0),?,hex(randomblob(16)))
+                INSERT INTO workspace_files(workspace_id, source_id, path, category_id, origin, revision, starred, opened_at, added_at)
+                VALUES (?,?,?,NULLIF(?,0),?,hex(randomblob(16)),?,?,?)
                 """)) {
             for (var link : links) {
                 // 暂停时没有可见记录。恢复时按新规则只保留仍获授权的路径。
@@ -322,6 +398,9 @@ public final class WorkspaceStore {
                 sql.setString(3, link.path());
                 sql.setLong(4, link.categoryId());
                 sql.setString(5, link.origin());
+                sql.setBoolean(6, link.starred());
+                sql.setLong(7, link.opened());
+                sql.setLong(8, link.added());
                 sql.executeUpdate();
                 WorkspaceCatalog.writeTags(connection, link.workspaceId(), id, link.path(), link.tags());
             }

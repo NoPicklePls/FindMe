@@ -14,6 +14,8 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import org.findme.model.FileMetadata;
+import org.findme.service.FileActions;
+import org.findme.service.LibrarySearch;
 
 import java.nio.file.Path;
 import java.time.ZoneId;

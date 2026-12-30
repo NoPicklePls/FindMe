@@ -3,6 +3,8 @@ package org.findme.search;
 import org.findme.model.FileMetadata;
 
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -12,6 +14,15 @@ public record SearchFilter(Set<String> extensions, long minBytes, long maxBytes,
                            Instant fromInclusive, Instant beforeExclusive) {
     public static final SearchFilter ALL =
             new SearchFilter(Set.of(), 0, Long.MAX_VALUE, null, null);
+
+    /** 最近 N 个本地日历日，含今天。0 表示不限制时间。 */
+    public static SearchFilter recent(String extension, int days, long minBytes, long maxBytes) {
+        ZoneId zone = ZoneId.systemDefault();
+        var today = LocalDate.now(zone);
+        return new SearchFilter(extension.isEmpty() ? Set.of() : Set.of(extension), minBytes, maxBytes,
+                days == 0 ? null : today.minusDays(days - 1).atStartOfDay(zone).toInstant(),
+                days == 0 ? null : today.plusDays(1).atStartOfDay(zone).toInstant());
+    }
 
     public SearchFilter {
         if (minBytes < 0 || maxBytes < minBytes) {

@@ -1,7 +1,6 @@
 package org.findme.storage;
 
 import org.findme.model.FileMetadata;
-import org.findme.model.FileMetadata;
 import org.findme.workspace.FileClassifier.Category;
 
 import java.sql.Connection;
@@ -23,7 +22,11 @@ public final class WorkspaceCatalog {
         public boolean global() { return workspaceId == 0; }
     }
     public record Item(long workspaceId, FileMetadata file, long categoryId, Origin origin,
-                       Set<Long> tags, String revision) {
+                       Set<Long> tags, String revision, boolean starred, long openedAt, long addedAt) {
+        public Item(long workspaceId, FileMetadata file, long categoryId, Origin origin,
+                    Set<Long> tags, String revision) {
+            this(workspaceId, file, categoryId, origin, tags, revision, false, 0, 0);
+        }
         public Item { tags = Set.copyOf(tags); }
     }
     public record View(List<Category> categories, List<Tag> tags, List<Item> items) {
@@ -78,6 +81,11 @@ public final class WorkspaceCatalog {
             sql.executeUpdate("ALTER TABLE workspace_files ADD COLUMN revision TEXT");
         }
         sql.executeUpdate("UPDATE workspace_files SET revision=hex(randomblob(16)) WHERE revision IS NULL");
+        for (String column : List.of("starred", "opened_at", "added_at")) {
+            if (!columns.contains(column)) sql.executeUpdate("ALTER TABLE workspace_files ADD COLUMN "
+                    + column + " INTEGER NOT NULL DEFAULT 0");
+        }
+        if (!columns.contains("batch_id")) sql.executeUpdate("ALTER TABLE workspace_files ADD COLUMN batch_id TEXT");
         sql.executeUpdate("""
                 CREATE TABLE IF NOT EXISTS file_tags (
                     workspace_id INTEGER NOT NULL, source_id INTEGER NOT NULL, path TEXT NOT NULL,
